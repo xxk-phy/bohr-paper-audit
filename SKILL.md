@@ -1,6 +1,6 @@
 ---
 name: bohr-paper-audit
-description: 论文质量审查引擎。把论文拆成章节/段落/句子并给出稳定定位符，按 26 条确定性规则逐条输出问题：引用与事实核验（悬空引文、未引用条目、图表缺失）、研究方法与统计审查（样本量冲突、三组用 t 检验、p 值异常、缺效应量）、论文逻辑与论证审查（跨章节方向冲突、因果越界、结论新数字）。每条带逐字引文、依据、严重度与修改建议，12 项自检保证可复核。
+description: 论文质量审查引擎。把论文拆成章节/段落/句子并给出稳定定位符，按 31 条确定性规则逐条输出问题：引用与事实核验（悬空引文、未引用条目、图表缺失）、研究方法与统计审查（样本量冲突、三组用 t 检验、p 值异常、缺效应量）、论文逻辑与论证审查（跨章节方向冲突、因果越界、结论新数字）。每条带逐字引文、依据、严重度与修改建议，16 项自检保证可复核；并对正文每一处引用与每条数值/因果主张出全覆盖台账（citation_ledger.csv / claim_map.csv）。
 ---
 
 # 论文质量审查（bohr-paper-audit）
@@ -39,7 +39,7 @@ python scripts/audit_cli.py run --input paper.md --out out_citation --mode citat
 python scripts/audit_cli.py run --input paper.md --out out_method   --mode method
 python scripts/audit_cli.py run --input paper.md --out out_logic    --mode logic
 
-# 复核（重跑 12 项自检）
+# 复核（重跑 16 项自检）
 python scripts/audit_cli.py validate --out out
 ```
 
@@ -56,14 +56,19 @@ python scripts/audit_cli.py validate --out out
 
 任何一条 finding 的 `quote` 都必须能在原文里逐字命中——`validation.json` 第 2 项会验，命中不了就判失败。
 
-## 输出契约（固定 4 件）
+## 输出契约（固定 7 件）
 
 | 文件 | 内容 |
 | --- | --- |
 | `audit_findings.csv` | 逐条：id / category / severity / confidence / mode / check / locator / section / quote / evidence / impact / fix |
-| `audit_report.md` | 人读版：总览表（类别×严重度）+ 逐条（定位、原文、依据、影响、改法）+ 覆盖说明 + 边界 |
-| `result.json` | 机器可读：meta / stats / findings / coverage / contract |
-| `validation.json` | 12 项自检结果 |
+| `citation_ledger.csv` | 正文每一处引文都入账：cite_id / locator / section / kind / key / ref_num / ref_found / ref_title / ref_year / source_status / support / in_text / quote / note |
+| `claim_map.csv` | 每条带数值或因果表述的主张：claim_id / locator / section / claim_type / status / check / quote |
+| `audit_report.md` | 人读版：总览表 + 逐条 + 引用逐条台账 + 数值因果台账 + 覆盖说明 + 边界 |
+| `result.json` | 机器可读：meta / stats / findings / citation_ledger / ledger_stats / claim_map / coverage / contract |
+| `checklist_matrix.csv` | 每条规则逐条交代：mode / check / category / severity / status（命中/未发现/不适用）/ hits / first_locator / note |
+| `validation.json` | 16 项自检结果 |
+
+台账口径：`support` 取 supported（来源片段与引文有 ≥16 字连续重合）/ insufficient（重合不足或来源与引文无关）/ contradicted（编号悬空或文献表无对应条目）/ manual（未给来源全文，标待复核）。台账是全覆盖的，不允许只列“有问题的条目”。
 
 ## 判定口径
 
@@ -88,6 +93,8 @@ python scripts/audit_cli.py validate --out out
 - `CIT-UNCITED` 文献表条目从未被正文引用（low）
 - `CIT-DUP` DOI/题名归一化后重复（low）
 - `CIT-META` 条目缺年份或题名过短（low）
+- `CIT-NUM-ORDER` 编号引文首次出现顺序不递增（low）
+- `CIT-AUTHOR-DANGLING` 作者-年份引文在文献表找不到同姓氏同年份条目（high）
 - `CIT-FIG-MISSING` / `CIT-TAB-MISSING` 引用了不存在的图表编号（medium）
 - `CIT-FIG-NOCAP` / `CIT-TAB-NOCAP` 引用了图表但全文无题注（medium）
 - `CIT-WEAK-SUPPORT` 给了来源片段时，引文与来源用词重叠 <12%（medium，待复核）
