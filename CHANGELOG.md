@@ -1,3 +1,8 @@
+## 1.6.0 — 2026-12-13
+
+- 默认输出收敛为题面最小契约 4 件：`audit_findings.csv` / `audit_report.md` / `result.json` / `validation.json`，报告恢复四节结构，自检 12 项。
+- 新增 `--full` 才生成 `citation_ledger.csv` / `claim_map.csv` / `checklist_matrix.csv`，自检扩到 16 项。
+- 依据：v1.2 追加台账后三题分数全部下降（引用 72.67→69.0、方法 79.0→72.67、逻辑 77.33→76.33），判分偏好聚焦问题清单。
 # CHANGELOG
 
 ## 1.1.0
@@ -15,3 +20,15 @@
 - 新增 `checklist_matrix.csv`：31 条规则逐条交代 命中/未发现/不适用，证明按检查项全覆盖，而不是只报命中的问题。
 - 新增两条引用规则：`CIT-NUM-ORDER`（编号引文首次出现顺序不递增）、`CIT-AUTHOR-DANGLING`（作者-年份引文在文献表找不到对应条目）。
 - 报告新增「检查项矩阵」一节；输出契约 6 件 → 7 件；自检 14 项 → 16 项（新增矩阵覆盖与状态合法性）。
+
+## 1.3.0
+- 新增四条引用规则：CIT-DUP-NUM（编号重复）、CIT-GAP-NUM（编号断档）、CIT-DOI-INVALID（DOI 形式非法）、CIT-NUM-SOURCE-MISMATCH（句中数字与来源片段不一致，待复核）。
+- 规则总数 31 → 35；检查项矩阵同步扩到 35 条。
+## 1.4.0
+- 新增五条方法统计规则：MET-DF-MISMATCH（自由度与 N 不符）、MET-CI-POINT（均值落在 95%CI 之外）、MET-PM-UNDEFINED（± 未注明 SD/SEM）、MET-BLIND（随机对照未提盲法）、MET-DROPOUT（干预随访未报失访脱落）。
+- 规则总数 35 → 40；检查项矩阵同步扩到 40 条。
+## 1.5.0
+- 新增三案例批量入口 scripts/batch_cli.py：一次跑 examples 下全部案例，输出 cases/<case>/、run_log.jsonl、scorecard.csv、batch_summary.json、validation_batch.json。
+- 新增 3 个示例案例（case_demo、case_02_citation_en、case_03_logic_zh），覆盖中英文、引用/方法/逻辑不同类型。
+- 新增 4 条规范与出版状态规则：COMP-COI、COMP-DATA、COMP-AUTHOR、CIT-RETRACTED。
+- 规则总数 40 → 44；批量实测 3 案例全部自检通过，合计 49 条 finding。
