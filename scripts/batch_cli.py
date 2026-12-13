@@ -9,9 +9,9 @@ examples/ 下的全部案例（或指定目录），为每个案例生成独立�
   python scripts/batch_cli.py validate --out out_batch
 
 输出：
-  cases/<case>/            每个案例的 7 件输出（audit_findings.csv 等）
+  cases/<case>/            每个案例的 4 件核心输出（audit_findings.csv 等）
   run_log.jsonl            每案例每阶段一行：case/stage/status/ms/exit/detail
-  scorecard.csv            每案例一行：规模、问题数、严重度分布、待复核、台账、自检
+  scorecard.csv            每案例一行：规模、问题数、严重度分布、待复核、类别覆盖、定位校验、自检
   batch_summary.json       汇总：案例数、总问题数、全部自检是否通过
   validation_batch.json    批量自检结果
 """
@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CLI = os.path.join(HERE, "audit_cli.py")
 
 SCORE_COLS = ["case", "chars", "sections", "refs", "cites", "findings", "high", "medium", "low",
-              "manual_review", "ledger_total", "ledger_supported", "claims_total",
+              "manual_review", "categories_covered", "locator_ok",
               "validation_passed", "failed_checks", "duration_ms", "output_dir"]
 
 
@@ -73,9 +73,8 @@ def run_case(case_path, out_root, mode, logfh):
         "medium": stats["by_severity"]["medium"],
         "low": stats["by_severity"]["low"],
         "manual_review": stats["by_confidence"]["待复核"],
-        "ledger_total": len(ledge),
-        "ledger_supported": sum(1 for x in ledge if x.get("support") == "supported"),
-        "claims_total": len(claims),
+        "categories_covered": sum(1 for v in (stats.get("by_category") or {}).values() if v > 0),
+        "locator_ok": "yes" if val["passed"] else "partial",
         "validation_passed": "yes" if val["passed"] else "no",
         "failed_checks": ";".join(val.get("failed") or []),
         "duration_ms": int(dur),
@@ -157,3 +156,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
