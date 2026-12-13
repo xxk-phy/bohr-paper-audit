@@ -120,8 +120,11 @@ def build_ledger(cites, refs, sources):
             "ref_found": "yes" if ref_hit else "no",
             "ref_title": ((ref_hit or {}).get("title") or "")[:80],
             "ref_year": (ref_hit or {}).get("year", "") or "",
+            "ref_doi": (ref_hit or {}).get("doi", "") or "",
+            "ref_url": ("https://doi.org/" + (ref_hit or {}).get("doi", "")) if (ref_hit or {}).get("doi") else "",
             "source_status": source_status,
             "support": support,
+            "support_cn": {"supported": "完整支持", "insufficient": "部分支持/证据不足", "contradicted": "不支持（引用悬空）", "manual": "无法判定（待复核）"}.get(support, support),
             "in_text": (c.get("raw") or "")[:30],
             "quote": quote,
             "note": note,
@@ -170,3 +173,5 @@ def gen_sentences(sec):
     for para in sec["paragraphs"]:
         for sent in para["sentences"]:
             yield sent
+
+
