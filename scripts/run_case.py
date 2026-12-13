@@ -5,7 +5,7 @@
 
 1. 从 case.json 找出论文正文（字符串字段 / 附件路径 / PDF / DOCX），
    必要时抽取 PDF 文本；保留输入清单与哈希。
-2. 调用 audit_cli.py 跑 44 条规则，得到 4 件核心输出。
+2. 调用 audit_cli.py 跑 48 条规则，得到 4 件核心输出。
 3. 合并 case.json 里的 case_id / output_contract，写出 /app/output/result.json，
    并复制审查报告、问题清单与自检结果。
 4. 全程写 run_log.jsonl；任何一步失败都给出可读原因，仍保留已产出的部分结果。
@@ -133,6 +133,7 @@ def guess_field(result, key):
         "problems": result.get("findings"), "review_findings": result.get("findings"),
         "summary": result.get("summary"), "overview": result.get("summary"),
         "status": result.get("status"), "result_status": result.get("status"),
+        "verdict": result.get("review_conclusion"), "conclusion": result.get("review_conclusion"),
         "evidence": result.get("evidence"), "uncertainty": result.get("uncertainty"),
         "pending_review": result.get("uncertainty"),
         "report": result.get("report_markdown"), "review_report": result.get("report_markdown"),
@@ -171,14 +172,18 @@ def resolve_case(case_path, text_override, fh):
         for p in iter_paths(case, base_dir):
             if os.path.exists(p) and os.path.isfile(p):
                 candidates.append(p)
+        if os.path.isfile(case_path) and case_path.lower().endswith(SUPPORTED):
+            candidates = [os.path.abspath(case_path)]
         if not candidates:
-            for name in sorted(os.listdir(base_dir)):
-                p = os.path.join(base_dir, name)
-                if os.path.isfile(p) and name.lower().endswith(SUPPORTED):
-                    candidates.append(p)
+            for root, dirs, names in os.walk(base_dir):
+                dirs[:] = [d for d in dirs if d not in (".git", "__pycache__")]
+                for name in sorted(names):
+                    if name.lower().endswith(SUPPORTED):
+                        candidates.append(os.path.join(root, name))
         # 优先 PDF/DOCX，其次最大的文本文件
         candidates = sorted(set(candidates), key=lambda p: (os.path.splitext(p)[1].lower() not in (".pdf", ".docx"),
                                                             -os.path.getsize(p)))
+        short_text = None
         for p in candidates:
             try:
                 t, errs = read_any(p)
@@ -189,6 +194,11 @@ def resolve_case(case_path, text_override, fh):
                 text, source = t, p
                 warns.extend(errs)
                 break
+            if t and t.strip() and short_text is None:
+                short_text = (t, p)
+        if not text and short_text:
+            text, source = short_text
+            warns.append("抽取到的文本不足 50 字，可能是扫描件/图片型 PDF，需 OCR 后再审")
     if not text:
         raise RuntimeError("输入里找不到可读正文：case.json 无文本字段，目录内也无 .md/.txt/.pdf/.docx。警告：" + "; ".join(warns))
     if len(text.strip()) < 200:
@@ -215,7 +225,36 @@ def main():
     started = time.time()
     log(fh, "start", "ok", "case=%s mode=%s" % (args.case, args.mode))
 
-    case, text, source, refs, sources, warns = resolve_case(args.case, args.text, fh)
+    try:
+        case, text, source, refs, sources, warns = resolve_case(args.case, args.text, fh)
+    except Exception as e:
+        case_id = os.path.splitext(os.path.basename(str(args.case)))[0]
+        try:
+            if os.path.isfile(args.case) and str(args.case).lower().endswith(".json"):
+                case_id = json.load(open(args.case, encoding="utf-8")).get("case_id") or case_id
+        except Exception:
+            pass
+        failure = {
+            "case_id": case_id, "status": "failed",
+            "summary": {"total_findings": 0, "by_severity": {}, "by_category": {}, "pending_review": 0},
+            "findings": [], "issues": [], "review_findings": [],
+            "evidence": {"source": str(args.case), "chars": 0, "quotes_verified": False},
+            "uncertainty": {"pending_review": 0, "warnings": ["输入解析失败：" + str(e)],
+                            "not_checked": ["正文抽取失败，未执行规则审查"]},
+            "review_conclusion": "无法审查：未能从输入抽取可读正文",
+            "sources": [], "change_records": [
+                {"stage": "input_resolution", "action": "尝试识别正文", "detail": "失败：" + str(e)}],
+            "report_markdown": "# 审查未能执行\n\n未能从输入抽取可读正文。\n\n原因：" + str(e),
+            "validation": {"passed": False}, "stats": {},
+            "run": {"mode": args.mode, "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                    "duration_s": round(time.time() - started, 2), "args": vars(args)},
+        }
+        json.dump(failure, open(os.path.join(args.out, "result.json"), "w", encoding="utf-8"),
+                  ensure_ascii=False, indent=2)
+        log(fh, "resolve_input", "failed", str(e)[:300])
+        fh.close()
+        print(json.dumps({"status": "failed", "case_id": case_id, "reason": str(e)}, ensure_ascii=False))
+        return 0
     case_id = case.get("case_id") or case.get("id") or os.path.splitext(os.path.basename(args.case))[0]
     norm = os.path.join(args.out, "_normalized_case.json")
     json.dump({"case_id": case_id, "paper_text": text, "references": refs, "source_snippets": sources},
@@ -241,8 +280,10 @@ def main():
     if args.reuse_audit and os.path.exists(os.path.join(audit_dir, "result.json")):
         proc = subprocess.CompletedProcess(args=[], returncode=0, stdout="reuse audit", stderr="")
     else:
-        proc = subprocess.run([sys.executable, CLI, "run", "--input", norm, "--out", audit_dir, "--mode", args.mode],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+        cmd = [sys.executable, CLI, "run", "--input", norm, "--out", audit_dir, "--mode", args.mode]
+        if args.mode == "citation":
+            cmd.append("--full")
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     log(fh, "audit", "ok" if proc.returncode == 0 else "failed", (proc.stdout or proc.stderr or "")[-400:],
         (time.time() - t0) * 1000)
     result_path = os.path.join(audit_dir, "result.json")
@@ -263,15 +304,29 @@ def main():
         if os.path.exists(src):
             shutil.copy2(src, os.path.join(args.out, name))
 
+    facet_map = {
+        "研究设计": {"MET-RANDOM", "MET-BLIND", "MET-ETHICS"},
+        "变量定义": {"MET-CHI-CONT", "MET-PM-UNDEFINED", "MET-DISPERSION"},
+        "统计方法": {"MET-TTEST-GROUPS", "MET-P000", "MET-P-CONFLICT", "MET-DF-MISMATCH",
+                     "MET-EFFECT", "MET-CI-POINT", "MET-PAIRED-MISMATCH",
+                     "MET-MULTI-NOCORR", "MET-MISSING-HANDLING", "MET-POWER-MISSING"},
+        "样本量与效能": {"MET-N-MISMATCH", "MET-N-MISSING", "MET-DROPOUT", "MET-POWER-MISSING"},
+        "结果报告": {"CIT-FIG-MISSING", "CIT-TAB-MISSING", "CIT-FIG-NOCAP", "CIT-TAB-NOCAP",
+                     "LOG-NEWNUM", "MET-EFFECT", "MET-P000", "MET-P-CONFLICT", "MET-CI-POINT",
+                     "MET-DISPERSION"},
+    }
+    facet_counts = {k: sum(1 for x in findings if x.get("code") in v) for k, v in facet_map.items()}
+    coverage_note = "；".join("%s：%d 条" % (k, v) for k, v in facet_counts.items())
     result = {
         "case_id": case_id,
         "status": "ok" if validation.get("passed") else "partial",
+        "review_conclusion": "发现问题" if findings else "未发现问题",
         "summary": {
             "total_findings": len(findings),
             "by_severity": stats.get("by_severity", {}),
             "by_category": stats.get("by_category", {}),
             "pending_review": (stats.get("by_confidence") or {}).get("待复核", 0),
-            "coverage": audit.get("coverage", {}),
+            "coverage": dict(audit.get("coverage", {}), **{"五面检查": coverage_note}),
         },
         "findings": findings,
         "evidence": {
@@ -285,11 +340,21 @@ def main():
             "warnings": warns,
             "not_checked": [] if validation.get("passed") else validation.get("failed", []),
         },
+        "sources": [{"path": source, "chars": len(text),
+                     "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}],
+        "change_records": [
+            {"stage": "input_resolution", "action": "识别正文并抽取文本",
+             "detail": "chars=%d; warnings=%d" % (len(text), len(warns))},
+            {"stage": "rule_audit", "action": "48 条规则审查",
+             "detail": "findings=%d; validation=%s" % (len(findings), validation.get("passed"))},
+            {"stage": "result_assembly", "action": "合并 case_id / output_contract 并写出结果",
+             "detail": "status=%s" % ("ok" if validation.get("passed") else "partial")},
+        ],
         "report_markdown": report_md,
         "validation": validation,
         "stats": stats,
         "meta": audit.get("meta", {}),
-        "coverage": audit.get("coverage", {}),
+        "coverage": dict(audit.get("coverage", {}), **{"五面检查": coverage_note}),
         "contract": audit.get("contract", {}),
         "run": {"mode": args.mode, "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                 "duration_s": round(time.time() - started, 2), "args": vars(args)},
@@ -301,10 +366,23 @@ def main():
     result["report"] = report_md
     result["result_status"] = result["status"]
     result["pending_review"] = result["uncertainty"]["pending_review"]
+    for extra in ("citation_ledger", "claim_map", "ledger_stats"):
+        if extra in audit:
+            result[extra] = audit[extra]
     oc = find_output_contract(case)
     if oc is not None:
         result["output_contract"] = oc
-        keys = oc.keys() if isinstance(oc, dict) else oc
+        if isinstance(oc, dict):
+            keys = list(oc.keys())
+        else:
+            keys = []
+            for item in oc:
+                if isinstance(item, str):
+                    keys.append(item)
+                elif isinstance(item, dict):
+                    name = item.get("name") or item.get("field") or item.get("key")
+                    if name:
+                        keys.append(str(name))
         missing = []
         for k in keys:
             if isinstance(result, dict) and k in result:
@@ -326,6 +404,19 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
