@@ -1,3 +1,7 @@
 python>=3.9
 # 可选：读取 .docx
 python-docx>=1.1
+# 可选：读取 PDF（三选一即可，优先 pymupdf）
+pymupdf>=1.23
+# pdfminer.six>=20221105
+# pypdf>=3.9
