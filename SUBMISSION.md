@@ -7,7 +7,7 @@
 ## 好作品：规则引擎 + Agent 复核的双层流程
 
 1. **输入适配**：`scripts/run_case.py` 读取 `/input/case.json`（或本地 JSON/MD/TXT/目录/PDF/DOCX），自动识别正文字段与附件，PDF 用 PyMuPDF/pdfminer/pypdf 任一抽取，DOCX 用 python-docx；同时保留 `input_manifest.json`（来源、字数、sha256）。
-2. **规则审查**：44 条确定性规则分四组——引用与事实（16 条）、方法与统计（15 条）、论证与逻辑（8 条）、规范与共享（5 条）。每条规则有固定 code、默认严重度与判定口径，输出 `audit_findings.csv`、`audit_report.md`、`result.json`、`validation.json`。
+2. **规则审查**：48 条确定性规则分四组——引用与事实（16 条）、方法与统计（19 条）、论证与逻辑（8 条）、规范与共享（5 条）。每条规则有固定 code、默认严重度与判定口径，输出 `audit_findings.csv`、`audit_report.md`、`result.json`、`validation.json`；引用题额外输出 `citation_ledger.csv`（逐条引用 + DOI/链接 + 四档支持判定）。
 3. **Agent 复核补漏**：执行 Agent 按 `SKILL.md` 的五面清单读原文，把规则漏掉、但能给出逐字引文的问题写进 `agent_findings.json`；`scripts/add_findings.py` 自动算定位符、校验引文命中、去重、重编号、重渲染并重跑 12 项自检。编造引文会被拒绝并列出原因。
 4. **平台结果**：`result.json` 带 `case_id`、`status`（ok/partial/failed）、`summary`、`findings`、`evidence`、`uncertainty`，并合并案例自带的 `output_contract` 字段；材料不足或 PDF 无文本层时写 `partial` 与警告，不伪造通过。
 
@@ -35,4 +35,6 @@ python scripts/batch_cli.py validate --out out_batch
 ```
 
 GitHub：见 `GITHUB_URL.txt` 第一行。
+
+
 
