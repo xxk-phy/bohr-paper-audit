@@ -1,0 +1,521 @@
+{
+  "case": {
+    "case_id": "demo-paper-audit-001",
+    "title": "示例案例：某训练方案对大学生焦虑与成绩的影响（含植入问题）"
+  },
+  "meta": {
+    "input": "E:\\腾讯应用宝文件管理\\协同工作区\\竞赛\\玻尔AI产品挑战赛_2026-12\\bohr-paper-audit\\examples\\case_demo.json",
+    "mode": "all",
+    "mode_label": "综合审查",
+    "n_chars": 1222,
+    "n_sections": 7,
+    "n_refs": 3,
+    "n_cites": 4,
+    "engine": "bohr-paper-audit/1.1"
+  },
+  "stats": {
+    "total": 21,
+    "by_severity": {
+      "high": 5,
+      "medium": 10,
+      "low": 6
+    },
+    "by_category": {
+      "事实错误": 5,
+      "证据不足": 5,
+      "规范问题": 8,
+      "建议": 3
+    },
+    "by_mode": {
+      "citation": 6,
+      "method": 8,
+      "logic": 6,
+      "shared": 1
+    },
+    "by_confidence": {
+      "确定": 15,
+      "待复核": 6
+    }
+  },
+  "findings": [
+    {
+      "code": "MET-N-MISMATCH",
+      "mode": "method",
+      "category": "事实错误",
+      "severity": "high",
+      "confidence": "确定",
+      "locator": "S1/P2/Q2#33-73",
+      "section": "abstract",
+      "quote": "研究纳入 32 名受试者，按班级分为三组，采用两独立样本 t 检验比较组间差异。",
+      "evidence": "摘要样本量 32 与方法部分 24 不一致",
+      "impact": "样本量是复现与统计推断的前提，不一致直接损害可信度",
+      "fix": "统一两处样本量，并在方法里写清纳入/排除与缺失",
+      "id": "A001"
+    },
+    {
+      "code": "LOG-DIR-CONFLICT",
+      "mode": "logic",
+      "category": "事实错误",
+      "severity": "high",
+      "confidence": "确定",
+      "locator": "S1/P2/Q3#73-97",
+      "section": "abstract→discussion",
+      "quote": "结果显示焦虑得分提高 37%，成绩下降 12%。",
+      "evidence": "同一指标（焦虑得分）在不同章节方向相反：本处与另一处（S5/P2/Q2#646-668，引文“训练组焦虑得分下降 12%，与摘要方向一致。”）方向不一致",
+      "impact": "读者无法判断真实结果，属跨章节硬伤",
+      "fix": "统一方向并回查原始数据；若两个指标不同名，改写指标名称避免混淆",
+      "id": "A002"
+    },
+    {
+      "code": "MET-TTEST-GROUPS",
+      "mode": "method",
+      "category": "事实错误",
+      "severity": "high",
+      "confidence": "确定",
+      "locator": "S3/P5/Q2#389-419",
+      "section": "method",
+      "quote": "组间比较采用两独立样本 t 检验，显著性水平设为 0.05。",
+      "evidence": "3 组比较却使用两样本 t 检验",
+      "impact": "多重比较会抬高 I 类错误率，结论可能不成立",
+      "fix": "改用单因素方差分析 + 事后检验，或说明两两比较的校正方法",
+      "id": "A003"
+    },
+    {
+      "code": "CIT-DANGLING",
+      "mode": "citation",
+      "category": "事实错误",
+      "severity": "high",
+      "confidence": "确定",
+      "locator": "S4/P2/Q3#527-555",
+      "section": "result",
+      "quote": "进一步分层发现，焦虑得分与成绩显著相关[4]，见图 3。",
+      "evidence": "引文编号 4 在参考文献表中不存在（现有编号：1,2,3）",
+      "impact": "结论所依赖的来源无法定位，属于硬伤",
+      "fix": "删除该编号或补齐对应文献；若为笔误，改成正确编号并在回复信里说明",
+      "id": "A004"
+    },
+    {
+      "code": "MET-P-CONFLICT",
+      "mode": "method",
+      "category": "事实错误",
+      "severity": "high",
+      "confidence": "确定",
+      "locator": "S4/P3/Q1#568-605",
+      "section": "result",
+      "quote": "另有一项次要指标显示，虽然 p>0.05，但可认为训练显著提升了学习投入。",
+      "evidence": "同一句里 p>0.05 却称“显著”",
+      "impact": "结论与统计结果方向相反",
+      "fix": "改为“差异无统计学意义”，并同步修改摘要与结论",
+      "id": "A005"
+    },
+    {
+      "code": "CIT-WEAK-SUPPORT",
+      "mode": "citation",
+      "category": "证据不足",
+      "severity": "medium",
+      "confidence": "待复核",
+      "locator": "S2/P2/Q1#143-186",
+      "section": "intro",
+      "quote": "大学生焦虑水平逐年上升，焦虑与学业成绩的负相关已被反复报告[1]，但因果方向仍有争议。",
+      "evidence": "所引来源与这句话的用词重叠仅 0%，可能不支持该结论",
+      "impact": "若来源确实不支持，则属于引用与结论脱节",
+      "fix": "回原文核对；不支持则改引更贴切的文献或削弱表述",
+      "id": "A006"
+    },
+    {
+      "code": "MET-RANDOM",
+      "mode": "method",
+      "category": "规范问题",
+      "severity": "medium",
+      "confidence": "确定",
+      "locator": "S3/P1/Q1#260-264",
+      "section": "method",
+      "quote": "# 方法",
+      "evidence": "涉及人类/动物样本但未说明随机化",
+      "impact": "组间差异可能来自分配偏倚",
+      "fix": "补随机化方法与种子/区组；若为观察性设计则明确写“非随机”",
+      "id": "A007"
+    },
+    {
+      "code": "MET-ETHICS",
+      "mode": "method",
+      "category": "规范问题",
+      "severity": "medium",
+      "confidence": "确定",
+      "locator": "S3/P1/Q1#260-264",
+      "section": "method",
+      "quote": "# 方法",
+      "evidence": "涉及人体样本但未见伦理审批/知情同意说明",
+      "impact": "属投稿必查项，缺失会被直接退修",
+      "fix": "补伦理批号与知情同意表述",
+      "id": "A008"
+    },
+    {
+      "code": "MET-P000",
+      "mode": "method",
+      "category": "规范问题",
+      "severity": "medium",
+      "confidence": "确定",
+      "locator": "S4/P2/Q1#456-497",
+      "section": "result",
+      "quote": "三组基线焦虑得分均值 42.3，训练后自评焦虑均值下降，组间差异 p=0.000。",
+      "evidence": "报告 p=0.000；p 值不会恰好为 0",
+      "impact": "统计报告不规范，易被审稿人抓住",
+      "fix": "改为 p<0.001，并补检验统计量与自由度",
+      "id": "A009"
+    },
+    {
+      "code": "CIT-FIG-NOCAP",
+      "mode": "citation",
+      "category": "规范问题",
+      "severity": "medium",
+      "confidence": "确定",
+      "locator": "S4/P2/Q3#527-555",
+      "section": "result",
+      "quote": "进一步分层发现，焦虑得分与成绩显著相关[4]，见图 3。",
+      "evidence": "正文引用了图 [3]，但全文没有图表题注",
+      "impact": "图缺失或未编号，读者无法核对",
+      "fix": "补图并统一“图N 标题”题注；若图在附件，正文需写明位置",
+      "id": "A010"
+    },
+    {
+      "code": "MET-EFFECT",
+      "mode": "method",
+      "category": "证据不足",
+      "severity": "medium",
+      "confidence": "确定",
+      "locator": "S4/P2/Q3#527-555",
+      "section": "result",
+      "quote": "进一步分层发现，焦虑得分与成绩显著相关[4]，见图 3。",
+      "evidence": "只报显著性，未给效应量与置信区间",
+      "impact": "显著性不等于重要性，无法判断实际意义",
+      "fix": "补效应量（d/η²/OR）与 95%CI",
+      "id": "A011"
+    },
+    {
+      "code": "CIT-TAB-NOCAP",
+      "mode": "citation",
+      "category": "规范问题",
+      "severity": "medium",
+      "confidence": "确定",
+      "locator": "S4/P2/Q4#555-566",
+      "section": "result",
+      "quote": "主要结果汇总见表 2。",
+      "evidence": "正文引用了表 [2]，但全文没有表格题注",
+      "impact": "表缺失或未编号",
+      "fix": "补表并统一“表N 标题”题注",
+      "id": "A012"
+    },
+    {
+      "code": "LOG-CAUSAL",
+      "mode": "logic",
+      "category": "证据不足",
+      "severity": "medium",
+      "confidence": "待复核",
+      "locator": "S5/P2/Q1#613-646",
+      "section": "discussion",
+      "quote": "本研究的核心发现是：焦虑得分与成绩高度相关，说明焦虑导致成绩下降。",
+      "evidence": "观察性/相关性设计却使用因果表述（导致/引起/造成）",
+      "impact": "因果推论超出设计能支撑的范围",
+      "fix": "改为“与…相关/关联”，或补干预实验后再谈因果",
+      "id": "A013"
+    },
+    {
+      "code": "LOG-NEWNUM",
+      "mode": "logic",
+      "category": "证据不足",
+      "severity": "medium",
+      "confidence": "待复核",
+      "locator": "S6/P2/Q1#740-785",
+      "section": "conclusion",
+      "quote": "本研究首次证明训练强度与学业成绩之间存在因果关系，所有受试者均从中受益，总体改善 52%。",
+      "evidence": "结论出现结果部分没有的数字 52.0%",
+      "impact": "结论里的新数字缺少出处",
+      "fix": "回结果核对；查不到就删除或补分析",
+      "id": "A014"
+    },
+    {
+      "code": "GEN-DUP-PARA",
+      "mode": "shared",
+      "category": "规范问题",
+      "severity": "medium",
+      "confidence": "确定",
+      "locator": "S7/P3/Q0#961-1112",
+      "section": "reference",
+      "quote": "[2] Zhang W, Li Q. Anxiety and academic performance in college students: a longitudinal study. Journal of Youth Studies, 2020. doi:10.1000/jys.2020.001",
+      "evidence": "与另一段落高度重复（词面重合≥60%）",
+      "impact": "疑似复制粘贴，拉低可信度",
+      "fix": "合并或改写其中一段，保留信息量更大的版本",
+      "id": "A015"
+    },
+    {
+      "code": "CIT-DUP",
+      "mode": "citation",
+      "category": "规范问题",
+      "severity": "low",
+      "confidence": "确定",
+      "locator": "S1/P0/Q0#0-0",
+      "section": "reference",
+      "quote": "Zhang W, Li Q. Anxiety and academic performance in college students: a longitudinal study. Journal of Youth Studies, 2020. doi:10.1000/jys.2020.001",
+      "evidence": "与另一条参考文献重复（DOI/题名归一化后相同）",
+      "impact": "文献表冗余，计数虚高",
+      "fix": "合并重复条目，保留信息最全的一条",
+      "id": "A016"
+    },
+    {
+      "code": "CIT-META",
+      "mode": "citation",
+      "category": "规范问题",
+      "severity": "low",
+      "confidence": "确定",
+      "locator": "S1/P0/Q0#0-0",
+      "section": "reference",
+      "quote": "Chen H. Classroom-based interventions for test anxiety: a meta-analysis. Educational Psychology Review.",
+      "evidence": "条目缺少年份或题名不完整",
+      "impact": "无法据条目定位原文",
+      "fix": "补齐 作者/年份/题名/期刊/DOI，按统一格式重排",
+      "id": "A017"
+    },
+    {
+      "code": "LOG-NOVELTY",
+      "mode": "logic",
+      "category": "建议",
+      "severity": "low",
+      "confidence": "待复核",
+      "locator": "S1/P2/Q4#97-135",
+      "section": "abstract",
+      "quote": "本研究表明该方案可显著改善学习状态，首次证明训练强度与成绩之间存在因果关系。",
+      "evidence": "使用首创/最优类强表述，但同段未给检索依据",
+      "impact": "易被审稿人以“过度声明”驳回",
+      "fix": "补检索范围与对照结论，或降级为“据我们所知”",
+      "id": "A018"
+    },
+    {
+      "code": "MET-DISPERSION",
+      "mode": "method",
+      "category": "证据不足",
+      "severity": "low",
+      "confidence": "确定",
+      "locator": "S4/P2/Q1#456-497",
+      "section": "result",
+      "quote": "三组基线焦虑得分均值 42.3，训练后自评焦虑均值下降，组间差异 p=0.000。",
+      "evidence": "报告均值但未给离散度",
+      "impact": "读者无法判断变异大小",
+      "fix": "补 mean±SD（或 SE/95%CI）并说明 n",
+      "id": "A019"
+    },
+    {
+      "code": "LOG-NOVELTY",
+      "mode": "logic",
+      "category": "建议",
+      "severity": "low",
+      "confidence": "待复核",
+      "locator": "S6/P2/Q1#740-785",
+      "section": "conclusion",
+      "quote": "本研究首次证明训练强度与学业成绩之间存在因果关系，所有受试者均从中受益，总体改善 52%。",
+      "evidence": "使用首创/最优类强表述，但同段未给检索依据",
+      "impact": "易被审稿人以“过度声明”驳回",
+      "fix": "补检索范围与对照结论，或降级为“据我们所知”",
+      "id": "A020"
+    },
+    {
+      "code": "LOG-OVERGEN",
+      "mode": "logic",
+      "category": "建议",
+      "severity": "low",
+      "confidence": "待复核",
+      "locator": "S6/P2/Q1#740-785",
+      "section": "conclusion",
+      "quote": "本研究首次证明训练强度与学业成绩之间存在因果关系，所有受试者均从中受益，总体改善 52%。",
+      "evidence": "全称判断缺少边界条件",
+      "impact": "结论外推过度",
+      "fix": "限定人群/材料/条件，写成“在本研究条件下”",
+      "id": "A021"
+    }
+  ],
+  "citation_ledger": [
+    {
+      "cite_id": "C001",
+      "locator": "S2/P2/Q1#143-186",
+      "section": "intro",
+      "kind": "num",
+      "key": "1",
+      "ref_num": "1",
+      "ref_found": "yes",
+      "ref_title": "Zhang W, Li Q",
+      "ref_year": "2020",
+      "source_status": "none",
+      "support": "insufficient",
+      "in_text": "[1]",
+      "quote": "大学生焦虑水平逐年上升，焦虑与学业成绩的负相关已被反复报告[1]，但因果方向仍有争议。",
+      "note": "来源片段与本条引文几乎无重合（最长 0 字），疑为错配或转引"
+    },
+    {
+      "cite_id": "C002",
+      "locator": "S2/P2/Q2#186-202",
+      "section": "intro",
+      "kind": "num",
+      "key": "3",
+      "ref_num": "3",
+      "ref_found": "yes",
+      "ref_title": "Classroom-based interventions for test anxiety: a meta-analysis",
+      "ref_year": "",
+      "source_status": "absent",
+      "support": "manual",
+      "in_text": "[3]",
+      "quote": "已有元分析给出中等效应量[3]。",
+      "note": "未提供该条来源全文，语义支持度无法确认，标待复核"
+    },
+    {
+      "cite_id": "C003",
+      "locator": "S4/P2/Q3#527-555",
+      "section": "result",
+      "kind": "num",
+      "key": "4",
+      "ref_num": "",
+      "ref_found": "no",
+      "ref_title": "",
+      "ref_year": "",
+      "source_status": "absent",
+      "support": "contradicted",
+      "in_text": "[4]",
+      "quote": "进一步分层发现，焦虑得分与成绩显著相关[4]，见图 3。",
+      "note": "正文引用编号在参考文献表中不存在（悬空引用）"
+    },
+    {
+      "cite_id": "C004",
+      "locator": "S5/P2/Q3#668-693",
+      "section": "discussion",
+      "kind": "num",
+      "key": "2",
+      "ref_num": "2",
+      "ref_found": "yes",
+      "ref_title": "Zhang W, Li Q",
+      "ref_year": "2020",
+      "source_status": "absent",
+      "support": "manual",
+      "in_text": "[2]",
+      "quote": "与既往研究相比[2]，本方案在班级场景中更易实施。",
+      "note": "未提供该条来源全文，语义支持度无法确认，标待复核"
+    }
+  ],
+  "ledger_stats": {
+    "total": 4,
+    "ref_found": 3,
+    "with_source": 1,
+    "support": {
+      "supported": 0,
+      "contradicted": 1,
+      "insufficient": 1,
+      "manual": 2
+    }
+  },
+  "claim_map": [
+    {
+      "claim_id": "M001",
+      "locator": "S1/P2/Q3#73-97",
+      "section": "abstract",
+      "quote": "结果显示焦虑得分提高 37%，成绩下降 12%。",
+      "claim_type": "数值",
+      "check": "RESULT-MISSING: 2 个数值在结果节找不到同值",
+      "status": "待复核"
+    },
+    {
+      "claim_id": "M002",
+      "locator": "S1/P2/Q4#97-135",
+      "section": "abstract",
+      "quote": "本研究表明该方案可显著改善学习状态，首次证明训练强度与成绩之间存在因果关系。",
+      "claim_type": "因果",
+      "check": "因果表述，需结果节直接证据",
+      "status": "待复核"
+    },
+    {
+      "claim_id": "M003",
+      "locator": "S4/P2/Q1#456-497",
+      "section": "result",
+      "quote": "三组基线焦虑得分均值 42.3，训练后自评焦虑均值下降，组间差异 p=0.000。",
+      "claim_type": "数值",
+      "check": "数值在结果节可对应",
+      "status": "已核对"
+    },
+    {
+      "claim_id": "M004",
+      "locator": "S4/P2/Q2#497-527",
+      "section": "result",
+      "quote": "成绩方面，训练组平均分提高 8.5%，对照组提高 3.1%。",
+      "claim_type": "数值",
+      "check": "数值在结果节可对应",
+      "status": "已核对"
+    },
+    {
+      "claim_id": "M005",
+      "locator": "S4/P3/Q1#568-605",
+      "section": "result",
+      "quote": "另有一项次要指标显示，虽然 p>0.05，但可认为训练显著提升了学习投入。",
+      "claim_type": "数值",
+      "check": "数值在结果节可对应",
+      "status": "已核对"
+    },
+    {
+      "claim_id": "M006",
+      "locator": "S5/P2/Q1#613-646",
+      "section": "discussion",
+      "quote": "本研究的核心发现是：焦虑得分与成绩高度相关，说明焦虑导致成绩下降。",
+      "claim_type": "因果",
+      "check": "观察性/相关性材料中的因果表述，需设计支持",
+      "status": "待复核"
+    },
+    {
+      "claim_id": "M007",
+      "locator": "S5/P2/Q2#646-668",
+      "section": "discussion",
+      "quote": "训练组焦虑得分下降 12%，与摘要方向一致。",
+      "claim_type": "数值",
+      "check": "RESULT-MISSING: 1 个数值在结果节找不到同值",
+      "status": "待复核"
+    },
+    {
+      "claim_id": "M008",
+      "locator": "S6/P2/Q1#740-785",
+      "section": "conclusion",
+      "quote": "本研究首次证明训练强度与学业成绩之间存在因果关系，所有受试者均从中受益，总体改善 52%。",
+      "claim_type": "数值",
+      "check": "RESULT-MISSING: 1 个数值在结果节找不到同值",
+      "status": "待复核"
+    }
+  ],
+  "coverage": {
+    "解析章节": "7 个（abstract, intro, method, result, discussion, conclusion, reference）",
+    "参考文献": "3 条，其中可解析编号 3 条",
+    "正文引文": "4 处（编号型 4，作者-年份型 0）",
+    "规则命中": "CIT-DANGLING×1、CIT-DUP×1、CIT-FIG-NOCAP×1、CIT-META×1、CIT-TAB-NOCAP×1、CIT-WEAK-SUPPORT×1、GEN-DUP-PARA×1、LOG-CAUSAL×1、LOG-DIR-CONFLICT×1、LOG-NEWNUM×1、LOG-NOVELTY×2、LOG-OVERGEN×1、MET-DISPERSION×1、MET-EFFECT×1、MET-ETHICS×1、MET-N-MISMATCH×1、MET-P-CONFLICT×1、MET-P000×1、MET-RANDOM×1、MET-TTEST-GROUPS×1",
+    "未覆盖": "引用语义支持度需来源全文；统计结论需原始数据；图片内容需人工查看",
+    "引用台账": "共 4 处引文全部入账（可对应文献 3，有来源片段 1，可判支持 0）",
+    "数值主张台账": "共 8 条（已核对 3，待复核 5）"
+  },
+  "contract": {
+    "inputs": [
+      "paper_text/.md/.txt/.docx，可选 references、source_snippets"
+    ],
+    "outputs": [
+      "audit_findings.csv",
+      "citation_ledger.csv",
+      "claim_map.csv",
+      "audit_report.md",
+      "result.json",
+      "validation.json"
+    ],
+    "locator_format": "S{节}/P{段}/Q{句}#{起}-{止}（字符区间，0 基）",
+    "severity_scale": {
+      "high": "改变结论或数据可信度",
+      "medium": "需修回但不推翻结论",
+      "low": "规范/表达"
+    },
+    "categories": [
+      "事实错误",
+      "证据不足",
+      "规范问题",
+      "建议"
+    ]
+  }
+}
