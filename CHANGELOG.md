@@ -1,3 +1,14 @@
+## 1.7.2 — 2026-12-13
+
+- 修复扫描件/无文本 PDF 的失败路径：显式 PDF 不再误读同目录其他文件；完全无文本时仍写出 `status=failed` 的 `result.json` 与原因，少量文本时降级为 `partial`，退出码保持 0，避免评测器只看到空输出。
+- 修复 `add_findings.py` 读取 `_normalized_case.json` 时把 JSON 外壳当正文的问题；现在自动取 `paper_text`，人工补漏可严格按 SKILL 平台流程执行。
+- SKILL 自检口径统一为 12 项（lean）/16 项（full），与 `validation.json` 实际结果一致。
+
+## 1.7.1 — 2026-12-13
+
+- 方法规则 44→48：新增 MET-POWER-MISSING、MET-PAIRED-MISMATCH、MET-MULTI-NOCORR、MET-MISSING-HANDLING。
+- 新增 scripts/compare_cli.py：baseline vs skill 的覆盖差异表（comparison.md/json）。
+- result.json 增加 sources / change_records / review_conclusion / 五面检查覆盖；SKILL 增加误报 drop 协议与参照样例。
 ## 1.7.0 — 2026-12-13
 
 - 新增 `scripts/run_case.py`：平台运行时一键入口，读 `/input/case.json`，自动识别正文字段/附件/PDF/DOCX，输出 `/app/output/result.json`（含 case_id 与 output_contract），并写 input_manifest 与 run_log。
@@ -39,4 +50,6 @@
 - 新增 3 个示例案例（case_demo、case_02_citation_en、case_03_logic_zh），覆盖中英文、引用/方法/逻辑不同类型。
 - 新增 4 条规范与出版状态规则：COMP-COI、COMP-DATA、COMP-AUTHOR、CIT-RETRACTED。
 - 规则总数 40 → 44；批量实测 3 案例全部自检通过，合计 49 条 finding。
+
+
 
