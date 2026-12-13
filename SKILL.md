@@ -1,102 +1,95 @@
 ---
 name: bohr-paper-audit
-description: 论文质量审查引擎。把论文拆成章节/段落/句子并给出稳定定位符，按 44 条确定性规则逐条输出问题：引用与事实核验（悬空引文、未引用条目、图表缺失）、研究方法与统计审查（样本量冲突、三组用 t 检验、p 值异常、缺效应量）、论文逻辑与论证审查（跨章节方向冲突、因果越界、结论新数字）。每条带逐字引文、依据、严重度与修改建议，默认只交 4 件核心文件（问题清单 CSV、报告、机器结果、12 项自检），可用 `--full` 追加引用台账与规则矩阵。
+description: 论文质量审查引擎（五面审查：研究设计、变量定义、统计方法、样本量、结果报告；覆盖引用事实、方法统计、论证链、学术规范）。读取稿件或案例包，输出逐条问题清单：稳定定位符、原文逐字引文、缺陷类型、严重度、判断依据和可执行修改建议；内置 44 条确定性规则与 12 项自检，可复核、可重跑，支持 PDF/DOCX/MD/TXT。
 ---
 
 # 论文质量审查（bohr-paper-audit）
 
-面向“引用与事实核验 / 研究方法与统计审查 / 论文逻辑与论证审查”三类任务的确定性审查引擎：
-把一份论文（或科研材料）解析成 章节→段落→句子 的稳定定位体系，按固定规则逐条列出问题，
-每条都带 **原文位置 + 逐字引文 + 判断依据 + 严重度 + 修改建议**，并给出可机器复核的自检。
+面向“把一篇稿子跑成一份能交给作者逐条回复的审查单”，不是读后感。每条问题必须能落回原文位置，严重度与缺陷性质相称，第三方能按记录独立重跑。
 
-## 何时用
+## 一、平台运行时协议（执行 Agent 必读）
 
-- 需要对一篇稿件做“引用是否支持结论、事实来源是否可靠、证据能否定位”的核查；
-- 需要审查研究设计、变量定义、统计方法、样本量与结果报告是否站得住；
-- 需要查跨章节的论证断裂：摘要与结果打架、结论超出数据、同一指标前后数字不一致、因果表述越界；
-- 需要一份能直接交给作者逐条回复的审查单，而不是读后感。
+平台会把原始案例放在 `/input/case.json`（同目录可能还有 `task.md` 与 PDF/DOCX 附件），要求最终结果写到 `/app/output`。按以下顺序执行，不要跳步：
 
-不负责：论文润色、综述写作、数据分析建模，也不替代作者对研究结论的判断。
+1. **先看输入**：读 `/input/task.md`（若有）和 `/input/case.json`，确认 `case_id`、正文位置、`output_contract` 要求。不要凭文件名猜内容。
+2. **一条命令跑完规则审查**（先进入 Skill 根目录；平台通常安装在 `/skills/weekly-skill`）：
 
-## 输入
+   ```bash
+   cd /skills/weekly-skill
+   python scripts/run_case.py --case /input/case.json --out /app/output
+   ```
 
-三种形态都支持，脚本自动识别：
+   若 Skill 不在该路径，用 `SKILL.md` 所在目录替换；脚本内部按自身路径找依赖，不依赖当前工作目录。
 
-1. 单个 JSON：`{"paper_text": "...", "references": [...], "source_snippets": [{"ref": "1", "text": "..."}]}`
-2. 纯文本 / Markdown：`.md` `.txt`，正文里带“参考文献 / References”小节
-3. 目录：内含 1 个 `.md/.txt` 正文 + 可选 `refs.json`（字段 `references` / `source_snippets`）
+   该命令会自动：识别正文（字符串字段 / 附件 / PDF / DOCX）→ 抽文本 → 跑 44 条规则 → 写 `/app/output/result.json`（含 `case_id` 与 `output_contract` 字段）→ 复制报告、问题清单、自检结果 → 写 `run_log.jsonl` 与 `input_manifest.json`。
+3. **人工复核补漏（提高召回，必做）**：读 `/app/output/audit_report.md` 与原文，按下面“五面检查清单”逐面核对。只补规则没抓到、但你能给出**原文逐字引文**的问题；把补充条目写成 `/app/output/agent_findings.json`，再执行：
 
-`.docx` 需 `pip install python-docx`。
+   ```bash
+   python scripts/add_findings.py --text /app/output/_normalized_case.json \
+       --out /app/output/audit --add /app/output/agent_findings.json
+   python scripts/run_case.py --case /input/case.json --out /app/output --reuse-audit
+   ```
 
-## 运行
+   `add_findings.py` 会自动算定位符、校验引文逐字命中、去重、重编号、重渲染报告、重跑 12 项自检；引文对不上原文的条目会被拒绝并列原因，**不允许编造引文**。补漏控制在 15 条以内，优先高影响问题。若规则命中经核对是误报（例如把观察性研究写成“未随机”的硬伤、把合理的样本量差异判成矛盾），在同一份 `agent_findings.json` 里加 `"drop": [{"id": "A003", "reason": "…"}]`，脚本会在重编号前剔除并记录原因；剔除必须有依据，不能为追求条数乱删。
+4. **收尾检查**：确认 `/app/output/result.json` 存在且 `case_id` 正确、`status` 为 `ok` 或 `partial`、`findings` 非空；确认 `validation.json` 的 `passed` 为 true。若某步失败，保留已产出的部分结果并在 `result.json` 的 `uncertainty` 里写清原因，不要伪造通过。
+
+时间预算 900 秒、64 次模型请求：规则引擎通常 1–3 秒；把时间留给人工复核，不要反复重跑全量。
+
+## 二、本地快速开始
 
 ```bash
-# 综合审查（三类规则全开）
+# 单个案例（JSON / MD / TXT / 目录 / PDF / DOCX）
+python scripts/run_case.py --case examples/case_demo.json --out out
+
+# 只要规则审查、不要平台封装
 python scripts/audit_cli.py run --input examples/case_demo.json --out out --mode all
 
 # 单赛道
-python scripts/audit_cli.py run --input paper.md --out out_citation --mode citation
-python scripts/audit_cli.py run --input paper.md --out out_method   --mode method
-python scripts/audit_cli.py run --input paper.md --out out_logic    --mode logic
+python scripts/audit_cli.py run --input paper.md --out out_method --mode method
 
-# 三案例批量（题面要求“至少 3 个案例 + 运行日志 + 评分表”）
+# 三案例批量（题面“至少 3 个案例 + 运行日志 + 评分表”）
 python scripts/batch_cli.py run --cases examples --out out_batch --mode all
 python scripts/batch_cli.py validate --out out_batch
 
-# 复核（重跑 12 项自检）
+# 复核（12 项自检）
 python scripts/audit_cli.py validate --out out
 ```
 
-批量模式为每个案例生成独立目录 `cases/<case>/`（含 7 件输出），并额外产出
-`run_log.jsonl`（逐案例逐阶段耗时与退出码）、`scorecard.csv`（每案例问题数、严重度分布、待复核数、台账覆盖、自检结果）、`batch_summary.json` 与 `validation_batch.json`。
+## 三、输入识别与适用边界
 
-`--mode citation|method|logic|all`；`shared` 规则（重复段落等）在任何模式下都执行。
+- 支持：`.json`（`paper_text` / `text` / `content` / `manuscript`）、`.md`、`.txt`、`.docx`、`.pdf`（PyMuPDF / pdfminer / pypdf 任一可用即可）、目录（自动找正文与 `refs.json`）。
+- 不适用：纯图片扫描件（无文本层）、需要外部数据库实时检索才能确认的“引用是否支持结论”、代写审稿结论或投稿决策。
+- PDF 抽不出文字时：`run_case.py` 会返回 `partial` 并在 `uncertainty.warnings` 写明“需 OCR”，不要凭空补正文。
+- 正文不足 200 字或没有章节结构：仍按单节审查，但报告会提示“结构不足，结论以人工为准”。
+- 语言混杂、公式/表格错位：定位符仍按字符区间给出；表格内容以抽取文本为准，报告中标注待复核。
 
-## 定位符
+## 四、输出契约
 
-`S{节}/P{段}/Q{句}#{起}-{止}`，例如 `S4/P2/Q3#496-524`：
-
-- `S`：章节序号（按出现顺序，1 起）；
-- `P`：段落在该章内的序号；
-- `Q`：句子在该段内的序号；
-- `#起-止`：该句在全文中的字符区间（0 基，Python 切片口径）。
-
-任何一条 finding 的 `quote` 都必须能在原文里逐字命中——`validation.json` 第 2 项会验，命中不了就判失败。
-
-## 输出契约（默认 4 件；加 `--full` 扩到 7 件）
-
-默认即题面最小契约，只交“问题清单 + 报告 + 机器结果 + 自检”，不加台账：
+默认 4 件核心文件（`--full` 才追加引用台账、主张台账、规则矩阵）：
 
 | 文件 | 内容 |
 | --- | --- |
 | `audit_findings.csv` | 逐条：id / category / severity / confidence / mode / check / locator / section / quote / evidence / impact / fix |
-| `audit_report.md` | 人读版：总览 + 逐条问题（含逐字引文、依据、影响、改法）+ 覆盖说明 + 边界 |
-| `result.json` | 机器可读：meta / stats / findings / coverage / contract |
+| `audit_report.md` | 人读版：总览 + 逐条（定位、引文、依据、影响、改法）+ 覆盖说明 + 边界 |
+| `result.json` | 机器可读：case_id / status / summary / findings / evidence / uncertainty / stats / coverage / contract；平台案例额外带 output_contract 字段 |
 | `validation.json` | 12 项自检结果 |
 
-`--full` 额外产出（用于内部复核，不随默认交付）：`citation_ledger.csv`（正文每处引文入账）、`claim_map.csv`（数值/因果主张台账）、`checklist_matrix.csv`（44 条规则逐条交代命中/未发现/不适用），自检扩到 16 项。
+`result.json` 的状态口径：`ok`（自检全过）、`partial`（已产出但存在未检查项/抽取失败）、`failed`（无可用产出）。`uncertainty` 必须列出待复核条数、警告与未检查项。
 
-台账口径：`support` 取 supported（来源片段与引文有 ≥16 字连续重合）/ insufficient（重合不足或来源与引文无关）/ contradicted（编号悬空或文献表无对应条目）/ manual（未给来源全文，标待复核）。台账是全覆盖的，不允许只列“有问题的条目”。
+## 五、五面检查清单（人工复核按此逐面过）
 
-## 判定口径
+1. **研究设计**：设计类型是否写清；随机化方法、分配隐藏、盲法、对照设置是否成立；主要终点与假设是否事先声明。
+2. **变量定义**：暴露/结局/协变量的操作性定义、测量时点、编码与切点；单位换算；缺失值处理；变量类型与统计模型是否匹配。
+3. **统计方法**：检验方法与数据结构/分布假设/独立性是否匹配；三组以上是否用方差分析及事后校正；重复测量、交互项、多重比较、敏感性分析是否处理。
+4. **样本量与效能**：样本量估算依据（α、power、效应量来源）；实际入组与估算量差异；失访、脱落、剔除与 ITT/PP 口径。
+5. **结果报告**：效应量与 95%CI、精确 p 值、统计量与自由度；图表与正文数值一致；阴性结果是否报告；是否满足对应报告规范。
 
-**类别四分**（对应题面要求“区分事实错误、证据不足、规范问题和建议性意见”）：
+补充条目统一用六类判定：`事实错误`（稿件内部或与常识直接冲突）、`证据不足`（未报告/无法确认，不判成做错）、`规范问题`（报告规范/格式）、`建议`（可改进但非缺陷）。严重度：`high` 改变结论或数据可信度；`medium` 需修回但不推翻结论；`low` 规范/表达。
 
-- `事实错误`：与原文或数据直接冲突（引文编号不存在、p>0.05 却称显著、同一指标方向相反、样本量两处不一致）；
-- `证据不足`：结论强度超出材料能支撑的范围（只报显著性无效应量、结论出现结果里没有的数字、观察性设计谈因果）；
-- `规范问题`：不合发表规范但不动摇结论（p=0.000、缺伦理说明、缺随机化、文献条目缺年份、图表无题注）；
-- `建议`：可改可不改，但改了更好（首创类强表述、全称判断、单句引用堆砌）。
-
-**严重度三分**：`high` 改变结论或数据可信度；`medium` 必须修回但不推翻结论；`low` 规范与表达。
-
-**置信度两分**：`确定`（规则可判定，附逐字引文）；`待复核`（需要看原始数据/来源全文才能定，只给线索不硬判）。
-
-绝不把“作者没有报告”写成“作者做错了”：前者归 `证据不足` 并明确写“未报告”。
-
-## 规则清单（mode → check）
+## 六、规则清单（44 条，mode → check）
 
 引用 `citation`：
-- `CIT-DANGLING` 正文引用了参考文献表里不存在的编号（high）
+- `CIT-DANGLING` 正文引用了文献表里不存在的编号（high）
 - `CIT-REF-MISSING` 有编号引文但解析不出文献表（high）
 - `CIT-UNCITED` 文献表条目从未被正文引用（low）
 - `CIT-DUP` DOI/题名归一化后重复（low）
@@ -145,27 +138,32 @@ python scripts/audit_cli.py validate --out out
 - `LOG-OVERGEN` 结论全称判断无边界（low，待复核）
 - `LOG-CITE-PILE` 单句引用 ≥5 条（low）
 
-## 自检 12 项
+## 七、定位符与自检
 
-1. 编号唯一且连续；2. 引文可在原文逐字命中；3. 类别合法；4. 严重度合法；5. 置信度合法；
-6. 每条有可执行修改建议；7. 每条有判断依据；8. 定位符格式合规；9. CSV 与结果条数一致；
-10. 报告包含全部条目；11. 统计与条目自洽；12. 模式与条目匹配；
-（`--full` 时追加：13. 引用台账覆盖全部正文引文；14. 数值主张台账状态合法；15. 检查项矩阵覆盖全部规则；16. 矩阵状态合法。）
+定位符：`S{节}/P{段}/Q{句}#{起}-{止}`，例如 `S4/P2/Q3#496-524`，字符区间 0 基。任何 `quote` 必须能在原文逐字命中；忽略空白后命中也可以。
 
-任何一项不过，`audit_cli.py run` 以退出码 1 结束——不允许“报告看着不错但自己都对不上”。
+12 项自检：编号唯一连续；引文逐字命中；类别合法；严重度合法；置信度合法；每条有修改建议；每条有判断依据；定位符格式合规；CSV 与结果条数一致；报告含全部条目；统计自洽；模式与条目匹配。`--full` 时再加 4 项台账校验。
 
-## 随包示例（3 个案例）
+## 八、异常处理
 
-- `examples/case_demo.json`：中文合成稿，植入样本量冲突、三组用 t 检验、悬空引文 [4]、p>0.05 称显著、p=0.000、缺随机化与伦理、无效应量、图 3 无题注、焦虑指标摘要升/讨论降、因果越界、结论新数字、首创表述与全称判断等问题；运行得 25 条 finding（含 3 条规范声明类）。
-- `examples/case_02_citation_en.json`：英文稿，含重复 DOI、未引用条目、编号断档 [6]、引文与来源数字不一致、来源与结论脱节等引用类问题。
-- `examples/case_03_logic_zh.json`：中文干预研究，含结论全称化、首创强表述、讨论与结果幅度差异、来源数字不一致等问题。
+- 找不到正文：先报 `failed` 并列出已尝试的字段/文件，不要用任务说明当论文。
+- PDF 无文本层：写 `partial`，`uncertainty.warnings` 注明需 OCR；不要编造正文。
+- 文献表缺失：只做正文引用一致性检查，`CIT-REF-MISSING` 标 high，其余语义支持标待复核。
+- 统计输出缺失（只有 p 值没有检验量）：标 `证据不足`，不要断言“算错了”。
+- 脚本依赖缺失：`.docx` 需 `python-docx`；PDF 需 `pymupdf`/`pdfminer.six`/`pypdf` 任一。缺依赖时在报告里写清，不要静默跳过。
 
-批量运行 `python scripts/batch_cli.py run --cases examples --out out_batch --mode all` 实测：3 个案例全部自检通过，合计 49 条 finding；`scorecard.csv` 给出每案问题数、严重度分布、待复核数与台账覆盖。
+## 九、随包示例（仅示意接口，不是正式案例答案）
 
-## 边界与失败处理
+- `examples/case_demo.json`：中文合成稿，覆盖样本量冲突、三组用 t 检验、悬空引文、p 值异常、缺随机化与伦理、无效应量、图表缺题注、跨章节方向冲突、因果越界、结论新数字等；实测 25 条。
+- `examples/case_02_citation_en.json`：英文稿，覆盖重复 DOI、未引用条目、编号断档、来源数字不一致。
+- `examples/case_03_logic_zh.json`：中文干预研究，覆盖结论全称化、首创表述、讨论与结果幅度差异。
 
-- 输入过短（<200 字）或没有章节结构：脚本仍按单节处理，但报告会提示“结构不足，结论以人工为准”。
-- PDF/扫描件：先用平台 PDF 工具转文本，再喂给本引擎；不直接 OCR。
-- 引用是否“真的支持结论”需要来源全文：没有来源片段时只做编号/条目级核对，语义级一律标待复核。
-- 统计结论需要原始数据：引擎只审“报告是否自洽”，不重算检验。
+批量运行 `python scripts/batch_cli.py run --cases examples --out out_batch --mode all` 会为每个案例生成 4 件核心输出，并汇总 `run_log.jsonl`、`scorecard.csv`、`batch_summary.json`、`validation_batch.json`。
+
+## 十、版本与依赖
+
+- 版本：1.7.0；规则 44 条；默认输出 4 件，`--full` 追加 3 件台账。
+- 依赖：Python ≥3.9；可选 `python-docx`、`pymupdf`（或 `pdfminer.six` / `pypdf`）。
+- 只用标准库即可完成 MD/TXT/JSON 审查；无网络依赖。
+
 
