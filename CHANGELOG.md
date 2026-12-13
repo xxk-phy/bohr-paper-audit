@@ -1,3 +1,10 @@
+## 1.7.0 — 2026-12-13
+
+- 新增 `scripts/run_case.py`：平台运行时一键入口，读 `/input/case.json`，自动识别正文字段/附件/PDF/DOCX，输出 `/app/output/result.json`（含 case_id 与 output_contract），并写 input_manifest 与 run_log。
+- 新增 `scripts/add_findings.py`：Agent 人工复核补充条目并入规则结果，自动定位、逐字校验、去重、重编号、重渲染、重跑自检；编造引文直接拒绝。
+- 新增 PDF 支持（pymupdf/pdfminer/pypdf）与 `--reuse-audit` 复用模式。
+- SKILL 重写为“规则引擎 + Agent 复核”双层流程，明确平台安装路径、五面检查清单、partial/failed 状态口径。
+- 批量 scorecard 去掉台账列，改为类别覆盖与定位校验列。
 ## 1.6.0 — 2026-12-13
 
 - 默认输出收敛为题面最小契约 4 件：`audit_findings.csv` / `audit_report.md` / `result.json` / `validation.json`，报告恢复四节结构，自检 12 项。
@@ -32,3 +39,4 @@
 - 新增 3 个示例案例（case_demo、case_02_citation_en、case_03_logic_zh），覆盖中英文、引用/方法/逻辑不同类型。
 - 新增 4 条规范与出版状态规则：COMP-COI、COMP-DATA、COMP-AUTHOR、CIT-RETRACTED。
 - 规则总数 40 → 44；批量实测 3 案例全部自检通过，合计 49 条 finding。
+
