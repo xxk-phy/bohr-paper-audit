@@ -82,7 +82,14 @@ def main():
     ap.add_argument("--max-add", type=int, default=40)
     args = ap.parse_args()
 
-    text = open(args.text, encoding="utf-8", errors="replace").read()
+    raw_text = open(args.text, encoding="utf-8", errors="replace").read()
+    text = raw_text
+    try:
+        obj = json.loads(raw_text)
+        if isinstance(obj, dict):
+            text = obj.get("paper_text") or obj.get("text") or obj.get("content") or raw_text
+    except Exception:
+        pass
     doc = build_doc(text)
     result_path = os.path.join(args.out, "result.json")
     result = json.load(open(result_path, encoding="utf-8"))
@@ -179,7 +186,8 @@ def main():
     dump(result_path, result)
     write_csv(os.path.join(args.out, "audit_findings.csv"), merged)
     with open(os.path.join(args.out, "audit_report.md"), "w", encoding="utf-8") as fh:
-        fh.write(render_report(meta, merged, stats, coverage))
+        fh.write(render_report(meta, merged, stats, coverage,
+                               result.get("citation_ledger"), result.get("claim_map"), result.get("checklist_matrix")))
     rep = validate(args.out, doc=doc, text=text, lean=True)
     print(json.dumps({"accepted": len(accepted), "rejected": rejected, "dropped": dropped, "total": len(merged),
                       "validation_passed": rep["passed"], "failed": rep["failed"]}, ensure_ascii=False, indent=2))
@@ -188,6 +196,7 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
 
 
 
