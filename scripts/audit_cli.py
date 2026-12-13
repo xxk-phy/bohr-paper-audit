@@ -21,11 +21,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from core_parse import load_case, build_doc, parse_references, parse_citations, iter_sentences
 from core_checks import run_checks, SEV_ORDER, CATS
+from cite_ledger import build_ledger, build_claims
+from checklist import build_matrix
 
 MODES = ("all", "citation", "method", "logic")
 MODE_LABEL = {"citation": "引用与事实核验", "method": "研究方法与统计审查", "logic": "论文逻辑与论证审查", "all": "综合审查"}
 
 CSV_COLS = ["id", "category", "severity", "confidence", "mode", "check", "locator", "section", "quote", "evidence", "impact", "fix"]
+LEDGER_COLS = ["cite_id", "locator", "section", "kind", "key", "ref_num", "ref_found", "ref_title", "ref_year",
+               "source_status", "support", "in_text", "quote", "note"]
+CLAIM_COLS = ["claim_id", "locator", "section", "claim_type", "status", "check", "quote"]
+MATRIX_COLS = ["mode", "check", "category", "severity", "status", "hits", "first_locator", "note"]
 
 
 def norm(s):
@@ -48,6 +54,14 @@ def write_csv(path, findings):
             w.writerow(row)
 
 
+def write_rows(path, cols, rows):
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=cols)
+        w.writeheader()
+        for x in rows:
+            w.writerow({k: x.get(k, "") for k in cols})
+
+
 def stats_of(findings):
     return {
         "total": len(findings),
@@ -58,7 +72,7 @@ def stats_of(findings):
     }
 
 
-def render_report(meta, findings, stats, coverage):
+def render_report(meta, findings, stats, coverage, ledger=None, claims=None, matrix=None):
     lines = []
     lines.append("# 论文质量审查报告（%s）" % MODE_LABEL.get(meta["mode"], meta["mode"]))
     lines.append("")
@@ -80,7 +94,24 @@ def render_report(meta, findings, stats, coverage):
             sum(1 for x in sub if x["severity"] == "medium"),
             sum(1 for x in sub if x["severity"] == "low"), len(sub)))
     lines.append("")
-    lines.append("## 二、逐条问题")
+    lines.append("## 二、检查项矩阵（逐条交代是否检查过）")
+    lines.append("")
+    matrix = matrix or []
+    if matrix:
+        lines.append("| 规则 | 类别 | 严重度 | 状态 | 命中 |")
+        lines.append("| --- | --- | --- | --- | --- |")
+        for r in matrix:
+            lines.append("| %s | %s | %s | %s | %d |" % (
+                r["check"], r["category"] or "—", r["severity"] or "—", r["status"], r["hits"]))
+        n_hit = sum(1 for r in matrix if r["status"] == "命中")
+        n_na = sum(1 for r in matrix if r["status"] == "不适用")
+        lines.append("")
+        lines.append("共 %d 条规则：命中 %d、已检查未发现 %d、不适用 %d。" % (
+            len(matrix), n_hit, len(matrix) - n_hit - n_na, n_na))
+    else:
+        lines.append("未生成矩阵。")
+    lines.append("")
+    lines.append("## 三、逐条问题")
     lines.append("")
     if not findings:
         lines.append("未发现可定位的问题（不等于没有问题：请核对输入是否完整）。")
@@ -93,12 +124,38 @@ def render_report(meta, findings, stats, coverage):
         lines.append("- 影响：%s" % x["impact"])
         lines.append("- 修改：%s" % x["fix"])
         lines.append("")
-    lines.append("## 三、覆盖说明")
+    lines.append("## 四、引用逐条台账")
+    lines.append("")
+    ledger = ledger or []
+    if not ledger:
+        lines.append("正文未检出可解析的引用（可能使用非编号、非作者-年份格式，需人工确认）。")
+    else:
+        lines.append("| 引文 | 定位 | 引用 | 文献 | 来源片段 | 判定 |")
+        lines.append("| --- | --- | --- | --- | --- | --- |")
+        for r in ledger:
+            lines.append("| %s | `%s` | %s | %s | %s | %s |" % (
+                r["cite_id"], r["locator"], r["in_text"], r["ref_title"][:40] or "—",
+                r["source_status"], r["support"]))
+        lines.append("")
+        lines.append("判定口径：supported=来源片段与引文有 ≥16 字连续重合；insufficient=重合不足或来源片段与引文无关；contradicted=引用编号悬空；manual=未提供来源全文，标待复核。")
+    lines.append("")
+    lines.append("## 五、数值与因果主张台账")
+    lines.append("")
+    claims = claims or []
+    if not claims:
+        lines.append("未检出带数值或因果表述的主张。")
+    else:
+        lines.append("| 主张 | 定位 | 类型 | 状态 | 核对说明 |")
+        lines.append("| --- | --- | --- | --- | --- |")
+        for c in claims:
+            lines.append("| %s | `%s` | %s | %s | %s |" % (c["claim_id"], c["locator"], c["claim_type"], c["status"], c["check"]))
+    lines.append("")
+    lines.append("## 六、覆盖说明")
     lines.append("")
     for k, v in coverage.items():
         lines.append("- %s：%s" % (k, v))
     lines.append("")
-    lines.append("## 四、边界")
+    lines.append("## 七、边界")
     lines.append("")
     lines.append("- 本报告只覆盖能定位到原文的确定性检查；语义级“引用是否真的支持结论”在没有来源全文时标待复核，不做硬判。")
     lines.append("- 统计审查基于报告文本本身，不重算原始数据；作者未报告的事项标为“证据不足”，不等同于做错。")
@@ -125,6 +182,9 @@ def do_run(args):
     refs = case["refs"] or parse_references(text)
     cites = parse_citations(doc)
     findings = run_checks(doc, refs, cites, text, mode=args.mode, sources=case.get("sources"))
+    ledger = build_ledger(cites, refs, case.get("sources"))
+    claims = build_claims(doc, refs)
+    matrix = build_matrix(findings, doc, refs, cites, mode=args.mode)
 
     meta = {
         "input": os.path.abspath(args.input),
@@ -134,25 +194,43 @@ def do_run(args):
         "n_sections": len(doc["sections"]),
         "n_refs": len(refs),
         "n_cites": len(cites),
-        "engine": "bohr-paper-audit/1.0",
+        "engine": "bohr-paper-audit/1.1",
     }
     stats = stats_of(findings)
     coverage = coverage_map(doc, refs, cites, findings)
+    ledger_stats = {
+        "total": len(ledger),
+        "ref_found": sum(1 for r in ledger if r["ref_found"] == "yes"),
+        "with_source": sum(1 for r in ledger if r["source_status"] != "absent"),
+        "support": {k: sum(1 for r in ledger if r["support"] == k) for k in ("supported", "contradicted", "insufficient", "manual")},
+    }
+    coverage["引用台账"] = "共 %d 处引文全部入账（可对应文献 %d，有来源片段 %d，可判支持 %d）" % (
+        ledger_stats["total"], ledger_stats["ref_found"], ledger_stats["with_source"], ledger_stats["support"]["supported"])
+    coverage["数值主张台账"] = "共 %d 条（已核对 %d，待复核 %d）" % (
+        len(claims), sum(1 for c in claims if c["status"] == "已核对"), sum(1 for c in claims if c["status"] == "待复核"))
 
     os.makedirs(args.out, exist_ok=True)
     write_csv(os.path.join(args.out, "audit_findings.csv"), findings)
+    write_rows(os.path.join(args.out, "citation_ledger.csv"), LEDGER_COLS, ledger)
+    write_rows(os.path.join(args.out, "claim_map.csv"), CLAIM_COLS, claims)
+    write_rows(os.path.join(args.out, "checklist_matrix.csv"), MATRIX_COLS, matrix)
     with open(os.path.join(args.out, "audit_report.md"), "w", encoding="utf-8") as f:
-        f.write(render_report(meta, findings, stats, coverage))
+        f.write(render_report(meta, findings, stats, coverage, ledger, claims, matrix))
 
     result = {
         "case": case.get("meta", {}),
         "meta": meta,
         "stats": stats,
         "findings": findings,
+        "checklist_matrix": matrix,
+        "citation_ledger": ledger,
+        "ledger_stats": ledger_stats,
+        "claim_map": claims,
         "coverage": coverage,
         "contract": {
             "inputs": ["paper_text/.md/.txt/.docx，可选 references、source_snippets"],
-            "outputs": ["audit_findings.csv", "audit_report.md", "result.json", "validation.json"],
+            "outputs": ["audit_findings.csv", "checklist_matrix.csv", "citation_ledger.csv", "claim_map.csv",
+                        "audit_report.md", "result.json", "validation.json"],
             "locator_format": "S{节}/P{段}/Q{句}#{起}-{止}（字符区间，0 基）",
             "severity_scale": {"high": "改变结论或数据可信度", "medium": "需修回但不推翻结论", "low": "规范/表达"},
             "categories": list(CATS),
@@ -196,6 +274,19 @@ def validate(out_dir, doc=None, text=None):
     add("模式与条目匹配", all(x["mode"] in ("citation", "method", "logic", "shared") for x in findings)
         and (result["meta"]["mode"] == "all" or all(x["mode"] in (result["meta"]["mode"], "shared") for x in findings)),
         "mode=%s" % result["meta"]["mode"])
+    ledge = list(csv.DictReader(open(os.path.join(out_dir, "citation_ledger.csv"), encoding="utf-8-sig")))
+    add("引用台账覆盖全部正文引文", len(ledge) == result["meta"]["n_cites"],
+        "%d 行 vs 正文 %d 处" % (len(ledge), result["meta"]["n_cites"]))
+    claims = list(csv.DictReader(open(os.path.join(out_dir, "claim_map.csv"), encoding="utf-8-sig")))
+    add("数值主张台账状态合法", all(c["status"] in ("已核对", "待复核") for c in claims)
+        and all(re.match(r"M\d{3}$", c["claim_id"]) for c in claims), "%d 条" % len(claims))
+    matrix = list(csv.DictReader(open(os.path.join(out_dir, "checklist_matrix.csv"), encoding="utf-8-sig")))
+    expected = build_matrix([], doc, [], [], mode=result["meta"]["mode"]) if doc else []
+    n_expect = len(expected)
+    add("检查项矩阵覆盖全部规则", len(matrix) == n_expect and n_expect > 0,
+        "%d 行 vs 应有 %d 条" % (len(matrix), n_expect))
+    add("矩阵状态合法", all(r["status"] in ("命中", "未发现", "不适用") for r in matrix),
+        "命中 %d" % sum(1 for r in matrix if r["status"] == "命中"))
 
     rep = {"passed": all(c["passed"] for c in checks), "n_checks": len(checks),
            "failed": [c["name"] for c in checks if not c["passed"]], "checks": checks}
