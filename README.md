@@ -51,3 +51,4 @@ python scripts/batch_cli.py validate --out out_batch
 不润色、不写综述、不做数据分析；PDF 支持文本层抽取，扫描件需先 OCR；引用语义支持度需要来源全文，否则只做编号级核对。
 
 MIT License。
+
