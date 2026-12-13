@@ -1,6 +1,6 @@
 ---
 name: bohr-paper-audit
-description: 论文质量审查引擎。把论文拆成章节/段落/句子并给出稳定定位符，按 31 条确定性规则逐条输出问题：引用与事实核验（悬空引文、未引用条目、图表缺失）、研究方法与统计审查（样本量冲突、三组用 t 检验、p 值异常、缺效应量）、论文逻辑与论证审查（跨章节方向冲突、因果越界、结论新数字）。每条带逐字引文、依据、严重度与修改建议，16 项自检保证可复核；并对正文每一处引用与每条数值/因果主张出全覆盖台账（citation_ledger.csv / claim_map.csv）。
+description: 论文质量审查引擎。把论文拆成章节/段落/句子并给出稳定定位符，按 44 条确定性规则逐条输出问题：引用与事实核验（悬空引文、未引用条目、图表缺失）、研究方法与统计审查（样本量冲突、三组用 t 检验、p 值异常、缺效应量）、论文逻辑与论证审查（跨章节方向冲突、因果越界、结论新数字）。每条带逐字引文、依据、严重度与修改建议，默认只交 4 件核心文件（问题清单 CSV、报告、机器结果、12 项自检），可用 `--full` 追加引用台账与规则矩阵。
 ---
 
 # 论文质量审查（bohr-paper-audit）
@@ -39,9 +39,16 @@ python scripts/audit_cli.py run --input paper.md --out out_citation --mode citat
 python scripts/audit_cli.py run --input paper.md --out out_method   --mode method
 python scripts/audit_cli.py run --input paper.md --out out_logic    --mode logic
 
-# 复核（重跑 16 项自检）
+# 三案例批量（题面要求“至少 3 个案例 + 运行日志 + 评分表”）
+python scripts/batch_cli.py run --cases examples --out out_batch --mode all
+python scripts/batch_cli.py validate --out out_batch
+
+# 复核（重跑 12 项自检）
 python scripts/audit_cli.py validate --out out
 ```
+
+批量模式为每个案例生成独立目录 `cases/<case>/`（含 7 件输出），并额外产出
+`run_log.jsonl`（逐案例逐阶段耗时与退出码）、`scorecard.csv`（每案例问题数、严重度分布、待复核数、台账覆盖、自检结果）、`batch_summary.json` 与 `validation_batch.json`。
 
 `--mode citation|method|logic|all`；`shared` 规则（重复段落等）在任何模式下都执行。
 
@@ -56,17 +63,18 @@ python scripts/audit_cli.py validate --out out
 
 任何一条 finding 的 `quote` 都必须能在原文里逐字命中——`validation.json` 第 2 项会验，命中不了就判失败。
 
-## 输出契约（固定 7 件）
+## 输出契约（默认 4 件；加 `--full` 扩到 7 件）
+
+默认即题面最小契约，只交“问题清单 + 报告 + 机器结果 + 自检”，不加台账：
 
 | 文件 | 内容 |
 | --- | --- |
 | `audit_findings.csv` | 逐条：id / category / severity / confidence / mode / check / locator / section / quote / evidence / impact / fix |
-| `citation_ledger.csv` | 正文每一处引文都入账：cite_id / locator / section / kind / key / ref_num / ref_found / ref_title / ref_year / source_status / support / in_text / quote / note |
-| `claim_map.csv` | 每条带数值或因果表述的主张：claim_id / locator / section / claim_type / status / check / quote |
-| `audit_report.md` | 人读版：总览表 + 逐条 + 引用逐条台账 + 数值因果台账 + 覆盖说明 + 边界 |
-| `result.json` | 机器可读：meta / stats / findings / citation_ledger / ledger_stats / claim_map / coverage / contract |
-| `checklist_matrix.csv` | 每条规则逐条交代：mode / check / category / severity / status（命中/未发现/不适用）/ hits / first_locator / note |
-| `validation.json` | 16 项自检结果 |
+| `audit_report.md` | 人读版：总览 + 逐条问题（含逐字引文、依据、影响、改法）+ 覆盖说明 + 边界 |
+| `result.json` | 机器可读：meta / stats / findings / coverage / contract |
+| `validation.json` | 12 项自检结果 |
+
+`--full` 额外产出（用于内部复核，不随默认交付）：`citation_ledger.csv`（正文每处引文入账）、`claim_map.csv`（数值/因果主张台账）、`checklist_matrix.csv`（44 条规则逐条交代命中/未发现/不适用），自检扩到 16 项。
 
 台账口径：`support` 取 supported（来源片段与引文有 ≥16 字连续重合）/ insufficient（重合不足或来源与引文无关）/ contradicted（编号悬空或文献表无对应条目）/ manual（未给来源全文，标待复核）。台账是全覆盖的，不允许只列“有问题的条目”。
 
@@ -95,6 +103,10 @@ python scripts/audit_cli.py validate --out out
 - `CIT-META` 条目缺年份或题名过短（low）
 - `CIT-NUM-ORDER` 编号引文首次出现顺序不递增（low）
 - `CIT-AUTHOR-DANGLING` 作者-年份引文在文献表找不到同姓氏同年份条目（high）
+- `CIT-DUP-NUM` 两条文献共用同一编号（medium）
+- `CIT-GAP-NUM` 文献编号断档（low）
+- `CIT-DOI-INVALID` DOI 形式非法（low）
+- `CIT-NUM-SOURCE-MISMATCH` 句中数字在所给来源片段里找不到同值（medium，待复核）
 - `CIT-FIG-MISSING` / `CIT-TAB-MISSING` 引用了不存在的图表编号（medium）
 - `CIT-FIG-NOCAP` / `CIT-TAB-NOCAP` 引用了图表但全文无题注（medium）
 - `CIT-WEAK-SUPPORT` 给了来源片段时，引文与来源用词重叠 <12%（medium，待复核）
@@ -110,6 +122,18 @@ python scripts/audit_cli.py validate --out out
 - `MET-EFFECT` 只报显著性、无效应量或 CI（medium）
 - `MET-DISPERSION` 均值无离散度（low）
 - `MET-CHI-CONT` 连续变量用卡方（medium，待复核）
+- `MET-DF-MISMATCH` t 检验自由度与样本量对不上（medium，待复核）
+- `MET-CI-POINT` 均值落在自己的 95%CI 之外（high）
+- `MET-PM-UNDEFINED` 用了“±”但未说明 SD 还是 SEM（low）
+- `MET-BLIND` 随机对照但未提盲法（medium）
+- `MET-DROPOUT` 干预/随访研究未报失访与脱落（medium）
+
+规范 `shared`（三种模式都执行）：
+- `COMP-COI` 未声明利益冲突（low）
+- `COMP-DATA` 未声明数据可用性（low）
+- `COMP-AUTHOR` 未声明作者贡献（low）
+- `CIT-RETRACTED` 所引文献带撤稿/更正/勘误标记（high）
+- `GEN-DUP-PARA` 两段词面重合 ≥60%（medium）
 
 论证 `logic`：
 - `LOG-DIR-CONFLICT` 同一指标跨章节方向相反（high）
@@ -121,22 +145,22 @@ python scripts/audit_cli.py validate --out out
 - `LOG-OVERGEN` 结论全称判断无边界（low，待复核）
 - `LOG-CITE-PILE` 单句引用 ≥5 条（low）
 
-通用 `shared`：
-- `GEN-DUP-PARA` 两段词面重合 ≥60%（medium）
-
 ## 自检 12 项
 
 1. 编号唯一且连续；2. 引文可在原文逐字命中；3. 类别合法；4. 严重度合法；5. 置信度合法；
 6. 每条有可执行修改建议；7. 每条有判断依据；8. 定位符格式合规；9. CSV 与结果条数一致；
-10. 报告包含全部条目；11. 统计与条目自洽；12. 模式与条目匹配。
+10. 报告包含全部条目；11. 统计与条目自洽；12. 模式与条目匹配；
+（`--full` 时追加：13. 引用台账覆盖全部正文引文；14. 数值主张台账状态合法；15. 检查项矩阵覆盖全部规则；16. 矩阵状态合法。）
 
 任何一项不过，`audit_cli.py run` 以退出码 1 结束——不允许“报告看着不错但自己都对不上”。
 
-## 随包示例
+## 随包示例（3 个案例）
 
-`examples/case_demo.json` 是一篇植入 21 处问题的示例稿（样本量冲突、三组用 t 检验、悬空引文 [4]、p>0.05 称显著、
-p=0.000、缺随机化与伦理、无效应量、图 3 无题注、焦虑指标摘要升/讨论降、观察性谈因果、结论新数字 52%、首创表述、全称判断）。
-运行后得到 21 条 finding：高 5 / 中 10 / 低 6，其中待复核 6 条，12 项自检全过。
+- `examples/case_demo.json`：中文合成稿，植入样本量冲突、三组用 t 检验、悬空引文 [4]、p>0.05 称显著、p=0.000、缺随机化与伦理、无效应量、图 3 无题注、焦虑指标摘要升/讨论降、因果越界、结论新数字、首创表述与全称判断等问题；运行得 25 条 finding（含 3 条规范声明类）。
+- `examples/case_02_citation_en.json`：英文稿，含重复 DOI、未引用条目、编号断档 [6]、引文与来源数字不一致、来源与结论脱节等引用类问题。
+- `examples/case_03_logic_zh.json`：中文干预研究，含结论全称化、首创强表述、讨论与结果幅度差异、来源数字不一致等问题。
+
+批量运行 `python scripts/batch_cli.py run --cases examples --out out_batch --mode all` 实测：3 个案例全部自检通过，合计 49 条 finding；`scorecard.csv` 给出每案问题数、严重度分布、待复核数与台账覆盖。
 
 ## 边界与失败处理
 
@@ -144,3 +168,4 @@ p=0.000、缺随机化与伦理、无效应量、图 3 无题注、焦虑指标�
 - PDF/扫描件：先用平台 PDF 工具转文本，再喂给本引擎；不直接 OCR。
 - 引用是否“真的支持结论”需要来源全文：没有来源片段时只做编号/条目级核对，语义级一律标待复核。
 - 统计结论需要原始数据：引擎只审“报告是否自洽”，不重算检验。
+
