@@ -1,0 +1,5 @@
+﻿cite_id,locator,section,kind,key,ref_num,ref_found,ref_title,ref_year,source_status,support,in_text,quote,note
+C001,S2/P2/Q1#143-186,intro,num,1,1,yes,"Zhang W, Li Q",2020,none,insufficient,[1],大学生焦虑水平逐年上升，焦虑与学业成绩的负相关已被反复报告[1]，但因果方向仍有争议。,来源片段与本条引文几乎无重合（最长 0 字），疑为错配或转引
+C002,S2/P2/Q2#186-202,intro,num,3,3,yes,Classroom-based interventions for test anxiety: a meta-analysis,,absent,manual,[3],已有元分析给出中等效应量[3]。,未提供该条来源全文，语义支持度无法确认，标待复核
+C003,S4/P2/Q3#527-555,result,num,4,,no,,,absent,contradicted,[4],进一步分层发现，焦虑得分与成绩显著相关[4]，见图 3。,正文引用编号在参考文献表中不存在（悬空引用）
+C004,S5/P2/Q3#668-693,discussion,num,2,2,yes,"Zhang W, Li Q",2020,absent,manual,[2],与既往研究相比[2]，本方案在班级场景中更易实施。,未提供该条来源全文，语义支持度无法确认，标待复核
