@@ -187,6 +187,66 @@ def check_citations(doc, refs, cites, text):
                                  "所引来源与这句话的用词重叠仅 %.0f%%，可能不支持该结论" % (ov * 100),
                                  "若来源确实不支持，则属于引用与结论脱节",
                                  "回原文核对；不支持则改引更贴切的文献或削弱表述"))
+
+    # 文献编号重复：两条不同文献共用同一编号
+    num_seen = {}
+    for r in refs:
+        n = str(r.get("num") or "")
+        if not n:
+            continue
+        if n in num_seen:
+            out.append(F("CIT-DUP-NUM", "citation", "规范问题", "medium", "确定",
+                         "S1/P0/Q0#0-0", "reference", r["raw"][:160],
+                         "参考文献编号 [%s] 被两条不同条目共用" % n,
+                         "读者按编号找不到唯一来源，引用计数也会虚高",
+                         "按出现顺序重排编号，确保一条文献一个号"))
+        else:
+            num_seen[n] = True
+
+    # 编号断档：[1][2][4] 缺 3，且断档在正文使用范围内
+    nums_int = sorted(int(n) for n in num_seen if n.isdigit())
+    if len(nums_int) >= 3:
+        gaps = [x for x in range(nums_int[0], nums_int[-1] + 1) if x not in set(nums_int)]
+        if gaps:
+            anchor = next((r for r in refs if str(r.get("num")) == str(nums_int[0])), None)
+            out.append(F("CIT-GAP-NUM", "citation", "规范问题", "low", "确定",
+                         "S1/P0/Q0#0-0", "reference", (anchor or refs[0])["raw"][:160],
+                         "参考文献编号存在断档：缺 %s（现有 %d–%d）" % (
+                             ",".join(map(str, gaps)), nums_int[0], nums_int[-1]),
+                         "读者按编号顺序查找会落空，通常是删改文献后未重排",
+                         "重排编号，或在正文/文献表中补齐缺失条目"))
+
+    # DOI 形式非法
+    for r in refs:
+        d = (r.get("doi") or "").strip()
+        if d and not re.match(r"^10\.\d{4,9}/\S+$", d):
+            out.append(F("CIT-DOI-INVALID", "citation", "规范问题", "low", "确定",
+                         "S1/P0/Q0#0-0", "reference", r["raw"][:160],
+                         "DOI 形式不合法：%s" % d,
+                         "读者无法用该 DOI 定位原文",
+                         "核对 DOI 前缀（10.xxxx/…）与后缀，或改用期刊页码/URL"))
+
+    # 数字与来源片段不一致：句中数字在来源片段里找不到同值
+    if num_cites:
+        src_map2 = {}
+        for s in getattr(check_citations, "_sources", []) or []:
+            key = str(s.get("ref") or s.get("ref_num") or s.get("citation") or "")
+            if key.isdigit():
+                src_map2[int(key)] = s.get("text") or s.get("snippet") or ""
+        num_pat = re.compile(r"(\d+(?:\.\d+)?\s*%|p\s*[<>=]\s*0?\.\d+|\d{2,}(?:\.\d+)?)")
+        for c in num_cites:
+            srcs = [src_map2.get(n) for n in c["nums"] if src_map2.get(n)]
+            if not srcs:
+                continue
+            blob = " ".join(srcs)
+            found = [m.group(1) for m in num_pat.finditer(c["quote"])]
+            miss = [x for x in found if re.sub(r"\s+", "", x) not in re.sub(r"\s+", "", blob)]
+            if miss:
+                out.append(F("CIT-NUM-SOURCE-MISMATCH", "citation", "证据不足", "medium", "待复核",
+                             c["locator"], c["section"], c["quote"],
+                             "句中数字 %s 在所给来源片段里找不到同值" % "、".join(miss[:4]),
+                             "数字可能来自别处或转引，属于事实核验风险点",
+                             "回来源原文核对数字；确认后再决定保留或改引"))
     return out
 
 
@@ -314,6 +374,65 @@ def check_methods(doc, refs, cites, text):
                          "连续变量（年龄/得分等）用卡方检验，通常应分组后比较或改用 t/秩和",
                          "检验方法与数据类型不匹配",
                          "核对变量类型；连续变量改 t 检验/秩和，或说明先离散化的理由"))
+
+    # 自由度与样本量对不上（t(df) 与 N）
+    total_n = max(meth_n) if meth_n else (max(abs_n) if abs_n else None)
+    if total_n:
+        for sec, para, sent in res_sents + meth_sents:
+            m = re.search(r"t\s*[（(]\s*(\d{1,3})\s*[）)]", sent["raw"])
+            if not m:
+                continue
+            df = int(m.group(1))
+            if df not in (total_n - 1, total_n - 2):
+                out.append(F("MET-DF-MISMATCH", "method", "证据不足", "medium", "待复核",
+                             sent["locator"], sec["key"], sent["raw"].strip()[:160],
+                             "报告 t(%d)，但样本量 N=%d 对应自由度应为 %d 或 %d" % (df, total_n, total_n - 1, total_n - 2),
+                             "自由度与样本量不一致，可能是分组 n 或检验类型写错",
+                             "核对每组 n、检验类型（独立/配对）与自由度，按实际重算并统一"))
+                break
+
+    # 均值落在自己的 95%CI 之外
+    for sec, para, sent in res_sents:
+        m = re.search(r"(?:均值|mean|M)\s*(?:为|是|[:：=＝])?\s*(-?\d+(?:\.\d+)?).{0,40}?95%\s*CI\s*[\[（(]?\s*(-?\d+(?:\.\d+)?)\s*[,，\-–]\s*(-?\d+(?:\.\d+)?)", sent["raw"], re.I)
+        if m:
+            mean, lo, hi = float(m.group(1)), float(m.group(2)), float(m.group(3))
+            if not (lo <= mean <= hi):
+                out.append(F("MET-CI-POINT", "method", "事实错误", "high", "确定",
+                             sent["locator"], sec["key"], sent["raw"].strip()[:160],
+                             "均值 %.2f 不在报告的 95%%CI [%.2f, %.2f] 内" % (mean, lo, hi),
+                             "点估计与区间自相矛盾，数据或转录有误",
+                             "核对原始输出；确认均值、下限、上限三者对应同一组与同一指标"))
+                break
+
+    # ± 未说明是 SD 还是 SEM
+    pm_sents = [s for s in (res_sents + meth_sents) if "±" in s[2]["raw"]]
+    if pm_sents and not any(re.search(r"\bSD\b|标准差|standard deviation|\bSEM\b|标准误|standard error", s[2]["raw"], re.I)
+                            for s in res_sents + meth_sents):
+        sec, para, sent = pm_sents[0]
+        out.append(F("MET-PM-UNDEFINED", "method", "规范问题", "low", "确定",
+                     sent["locator"], sec["key"], sent["raw"].strip()[:160],
+                     "使用“±”报告离散度，但全文未说明是 SD 还是 SEM",
+                     "SD 与 SEM 相差 √n 倍，读者会误读变异大小",
+                     "在图注或方法中统一写明 mean±SD 或 mean±SEM"))
+
+    # 随机对照但未提盲法
+    mtext2 = " ".join(s[2]["raw"] for s in meth_sents)
+    if re.search(r"随机对照|randomi[sz]ed controlled|RCT", mtext2, re.I) and not re.search(r"盲|blind|mask", mtext2, re.I):
+        sec, para, sent = meth_sents[0]
+        out.append(F("MET-BLIND", "method", "证据不足", "medium", "确定",
+                     sent["locator"], "method", sent["raw"].strip()[:160],
+                     "称随机对照但未说明盲法（单盲/双盲/开放标签）",
+                     "缺盲法信息无法判断实施偏倚与测量偏倚",
+                     "补盲法层级与揭盲时点；若为开放标签，明确写并讨论偏倚"))
+
+    # 干预/随访研究未报失访与脱落
+    if re.search(r"随访|干预|试验|trial|intervention|follow-?up", mtext2, re.I) and not re.search(r"失访|脱落|退出|dropout|attrition|lost to follow", text, re.I):
+        sec, para, sent = meth_sents[0]
+        out.append(F("MET-DROPOUT", "method", "证据不足", "medium", "确定",
+                     sent["locator"], "method", sent["raw"].strip()[:160],
+                     "干预/随访类研究未报告失访与脱落情况",
+                     "缺失机制不明，意向性分析无法复核",
+                     "补各阶段失访人数、原因与处理（ITT/PP），并给流程图"))
     return out
 
 
@@ -464,6 +583,38 @@ def check_shared(doc, refs, cites, text):
                 break
         if len(out) > 3:
             break
+
+    # 学术规范声明（利益冲突 / 数据可用性 / 作者贡献）
+    body = [(s, p, q) for s, p, q in iter_sentences(doc) if s["key"] != "reference"]
+    anchor = body[-1] if body else None
+    if anchor:
+        sec, para, sent = anchor
+        decl = [
+            ("COMP-COI", r"利益冲突|conflict of interest|competing interest|COI",
+             "未声明利益冲突", "读者无法判断作者是否存在经济利益或立场偏向",
+             "补“利益冲突声明：无/有（列明）”"),
+            ("COMP-DATA", r"数据可用性|data availability|数据可获取|数据共享",
+             "未声明数据可用性", "数据无法复核，复现性存疑",
+             "补数据可用性声明（仓库/附件/索取方式）"),
+            ("COMP-AUTHOR", r"作者贡献|author contribution|CRediT",
+             "未声明作者贡献", "署名与贡献不透明，属期刊常规要求",
+             "补作者贡献（构思/实验/分析/写作）"),
+        ]
+        for code, pat, title, impact, fix in decl:
+            if not re.search(pat, text, re.I):
+                out.append(F(code, "shared", "规范问题", "low", "确定",
+                             sent["locator"], sec["key"], sent["raw"].strip()[:160],
+                             title, impact, fix))
+
+    # 引用的文献本身已撤稿/更正
+    for r in refs:
+        raw = (r.get("raw") or "")
+        if re.search(r"撤稿|撤回|retract|withdraw|erratum|corrigendum|更正声明", raw, re.I):
+            out.append(F("CIT-RETRACTED", "shared", "事实错误", "high", "确定",
+                         "S1/P0/Q0#0-0", "reference", raw[:160],
+                         "所引文献带有撤稿/更正/勘误标记",
+                         "若仍作为有效证据引用，结论基础不成立",
+                         "核对出版状态；撤稿则删除并改引，勘误则按更正后数据重述"))
     return out
 
 
