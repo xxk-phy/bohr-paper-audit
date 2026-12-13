@@ -433,6 +433,48 @@ def check_methods(doc, refs, cites, text):
                      "干预/随访类研究未报告失访与脱落情况",
                      "缺失机制不明，意向性分析无法复核",
                      "补各阶段失访人数、原因与处理（ITT/PP），并给流程图"))
+
+    # 样本量有数字但无估算依据/功效分析
+    if meth_sents and EXP_MARK.search(mtext2) and (meth_n or abs_n):
+        if not re.search(r"功效|power|样本量计算|sample size calculation|G\*Power|\bPASS\b|把握度", text, re.I):
+            sec, para, sent = next((s for s in meth_sents if _n_of(s[2]["raw"])), meth_sents[0])
+            out.append(F("MET-POWER-MISSING", "method", "证据不足", "medium", "待复核",
+                         sent["locator"], "method", sent["raw"].strip()[:160],
+                         "报告了样本量，但未见样本量估算依据或功效分析",
+                         "无法判断研究是否有足够把握度检出预期效应，阴性结果尤其难解释",
+                         "补 α、power、预期效应量来源与计算工具；若为便利样本，明确写并讨论把握度"))
+
+    # 前后测却用独立样本 t 检验
+    for sec, para, sent in meth_sents + res_sents:
+        raw = sent["raw"]
+        if re.search(r"前后测|干预前|干预后|pre-?test|post-?test|pre-?post", raw, re.I) and \
+                re.search(r"独立样本\s*t|独立\s*t\s*检验|independent\s*(?:samples?\s*)?t", raw, re.I):
+            out.append(F("MET-PAIRED-MISMATCH", "method", "事实错误", "high", "确定",
+                         sent["locator"], sec["key"], raw.strip()[:160],
+                         "同一批对象的前后测比较却使用独立样本 t 检验",
+                         "忽略配对结构会低估标准误、夸大或缩小显著性",
+                         "改用配对 t 检验或重复测量模型，并报告配对差值与 CI"))
+            break
+
+    # 两两比较/事后检验未提多重比较校正
+    if re.search(r"两两比较|事后检验|post-?hoc|pairwise", mtext2, re.I) and \
+            not re.search(r"Bonferroni|FDR|Holm|Tukey|Dunnett|Scheffé|Scheffe|多重比较校正|校正.*p", text, re.I):
+        sec, para, sent = next((s for s in meth_sents if re.search(r"两两比较|事后检验|post-?hoc|pairwise", s[2]["raw"], re.I)), meth_sents[0])
+        out.append(F("MET-MULTI-NOCORR", "method", "证据不足", "medium", "待复核",
+                     sent["locator"], "method", sent["raw"].strip()[:160],
+                     "做了两两比较/事后检验，但未说明多重比较校正方法",
+                     "未校正会抬高 I 类错误率，部分“显著”结果可能不成立",
+                     "补校正方法（Bonferroni/Holm/FDR/Tukey 等）或说明为探索性分析"))
+
+    # 提到失访/缺失但未说明处理方式
+    if re.search(r"失访|脱落|退出|缺失数据|missing data|dropout|attrition", text, re.I) and \
+            not re.search(r"ITT|意向性|intention.to.treat|符合方案|per.protocol|\bPP\b|多重插补|multiple imputation|完整案例分析|删除缺失", text, re.I):
+        sec, para, sent = next((s for s in meth_sents + res_sents if re.search(r"失访|脱落|退出|缺失数据|missing data|dropout|attrition", s[2]["raw"], re.I)), meth_sents[0])
+        out.append(F("MET-MISSING-HANDLING", "method", "证据不足", "medium", "待复核",
+                     sent["locator"], sec["key"], sent["raw"].strip()[:160],
+                     "报告了失访/缺失，但未说明采用 ITT、PP 还是插补处理",
+                     "不同缺失处理会改变效应估计与结论方向",
+                     "补缺失比例、处理策略与敏感性分析；随机试验至少给 ITT 结果"))
     return out
 
 
@@ -646,3 +688,4 @@ def run_checks(doc, refs, cites, text, mode="all", sources=None):
     for i, f in enumerate(uniq, 1):
         f["id"] = "A%03d" % i
     return uniq
+
