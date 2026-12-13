@@ -1,0 +1,11 @@
+{
+  "case_id": "demo-paper-audit-001",
+  "title": "示例案例：某训练方案对大学生焦虑与成绩的影响（含植入问题）",
+  "paper_text": "# 摘要\n\n本研究考察结构化训练方案对大学生焦虑与学业成绩的影响。研究纳入 32 名受试者，按班级分为三组，采用两独立样本 t 检验比较组间差异。结果显示焦虑得分提高 37%，成绩下降 12%。本研究表明该方案可显著改善学习状态，首次证明训练强度与成绩之间存在因果关系。\n\n# 引言\n\n大学生焦虑水平逐年上升，焦虑与学业成绩的负相关已被反复报告[1]，但因果方向仍有争议。已有元分析给出中等效应量[3]。本文提出一套结构化训练方案，并在真实课堂中实施，旨在回答三个问题：方案是否降低焦虑、是否提升成绩、效果能否持续。\n\n# 方法\n\n## 研究对象\n\n在某高校招募受试者，共纳入 24 名受试者，按班级分为三组，每组 8 名。纳入标准为无精神疾病史、无药物服用史；排除标准为近三个月参加过同类训练。\n\n## 测量与统计\n\n焦虑采用自评量表（0–100 分）测量，成绩取期末卷面分。组间比较采用两独立样本 t 检验，显著性水平设为 0.05。分析使用 Python 3.11 完成，代码与数据见附件。\n\n# 结果\n\n三组基线焦虑得分均值 42.3，训练后自评焦虑均值下降，组间差异 p=0.000。成绩方面，训练组平均分提高 8.5%，对照组提高 3.1%。进一步分层发现，焦虑得分与成绩显著相关[4]，见图 3。主要结果汇总见表 2。\n\n另有一项次要指标显示，虽然 p>0.05，但可认为训练显著提升了学习投入。\n\n# 讨论\n\n本研究的核心发现是：焦虑得分与成绩高度相关，说明焦虑导致成绩下降。训练组焦虑得分下降 12%，与摘要方向一致。与既往研究相比[2]，本方案在班级场景中更易实施。\n\n值得注意的是，本方案对低焦虑学生的收益可能更大，但该结论尚需更大样本验证。\n\n# 结论\n\n本研究首次证明训练强度与学业成绩之间存在因果关系，所有受试者均从中受益，总体改善 52%。建议在高校全面推广该方案。\n\n# 参考文献\n\n[1] Zhang W, Li Q. Anxiety and academic performance in college students: a longitudinal study. Journal of Youth Studies, 2020. doi:10.1000/jys.2020.001\n\n[2] Zhang W, Li Q. Anxiety and academic performance in college students: a longitudinal study. Journal of Youth Studies, 2020. doi:10.1000/jys.2020.001\n\n[3] Chen H. Classroom-based interventions for test anxiety: a meta-analysis. Educational Psychology Review.\n",
+  "source_snippets": [
+    {
+      "ref": "1",
+      "text": "This study examines rainfall variability in coastal regions using a 30-year station record."
+    }
+  ]
+}
