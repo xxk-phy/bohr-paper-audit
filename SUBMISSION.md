@@ -1,50 +1,38 @@
 # 提交说明（SUBMISSION）
 
-## 一句话
+## 好任务：把“读后感式审稿”变成可逐条回复的审查单
 
-`bohr-paper-audit`：把论文拆成可定位的句子，按 44 条确定性规则逐条给“位置 + 引文 + 依据 + 严重度 + 改法”，
-一份稿子跑一次即得可交付作者的审查单。同一引擎通过 `--mode` 覆盖三个赛道。
+论文方法学审查的真实痛点是：意见落不回原文，严重度一律写“重大缺陷”，作者无法逐条回复，复核人无法重跑。本题要求覆盖研究设计、变量定义、统计方法、样本量、结果报告五个检查面，并区分事实错误、证据不足、规范问题与建议。`bohr-paper-audit` 就是为这个交付形态做的：每条问题都有稳定定位符、原文逐字引文、判断依据、严重度和可执行改法。
 
-## 为什么是可复核的
+## 好作品：规则引擎 + Agent 复核的双层流程
 
-| 题面要求 | 本作品做法 | 证据 |
-| --- | --- | --- |
-| 按检查项逐条审查 | 44 条规则分三类，每条有固定 code | `SKILL.md#规则清单` |
-| 每个问题给原文位置与依据 | 定位符 `S/P/Q#起-止` + 逐字 quote + evidence | `audit_findings.csv` |
-| 区分事实错误/证据不足/规范/建议 | 四类 category，硬性映射到规则 | `reference/severity_scale.md` |
-| 无法确认标待复核 | confidence=待复核，只给线索不硬判 | `result.json#findings` |
-| 换个人能复核出同一批结论 | 自检 16 项，引文必须逐字命中 | `validation.json` |
-| 不是抽样，每处引用都要交代 | citation_ledger.csv 全覆盖入账（含无问题条目） | `citation_ledger.csv` |
+1. **输入适配**：`scripts/run_case.py` 读取 `/input/case.json`（或本地 JSON/MD/TXT/目录/PDF/DOCX），自动识别正文字段与附件，PDF 用 PyMuPDF/pdfminer/pypdf 任一抽取，DOCX 用 python-docx；同时保留 `input_manifest.json`（来源、字数、sha256）。
+2. **规则审查**：44 条确定性规则分四组——引用与事实（16 条）、方法与统计（15 条）、论证与逻辑（8 条）、规范与共享（5 条）。每条规则有固定 code、默认严重度与判定口径，输出 `audit_findings.csv`、`audit_report.md`、`result.json`、`validation.json`。
+3. **Agent 复核补漏**：执行 Agent 按 `SKILL.md` 的五面清单读原文，把规则漏掉、但能给出逐字引文的问题写进 `agent_findings.json`；`scripts/add_findings.py` 自动算定位符、校验引文命中、去重、重编号、重渲染并重跑 12 项自检。编造引文会被拒绝并列出原因。
+4. **平台结果**：`result.json` 带 `case_id`、`status`（ok/partial/failed）、`summary`、`findings`、`evidence`、`uncertainty`，并合并案例自带的 `output_contract` 字段；材料不足或 PDF 无文本层时写 `partial` 与警告，不伪造通过。
 
-## 示例运行（随包可复现）
+## 好效果：可复现的本地对照
+
+同一份 `examples/case_demo.json`：
+
+- 纯规则默认输出：25 条（高 5 / 中 10 / 低 10，待复核 6），12 项自检全过；
+- 三案例批量：`case_demo` 25 条、`case_02_citation_en` 12 条、`case_03_logic_zh` 12 条，合计 49 条，三案自检全过，`run_log.jsonl` 记录逐案耗时与退出码，`scorecard.csv` 汇总每案问题数与严重度分布。
+
+与“直接让基础 Agent 读稿写意见”相比，本作品的稳定增益在于：定位符与引文由程序校验，不随模型改写漂移；严重度按规则映射，不一律写成重大缺陷；每条意见都能被第三方按 locator 回查。这里只陈述可本地复现的事实，不冒充平台正式测评分数。
+
+## 适用边界
+
+- 适合：方法学/统计/论证/引用/规范五类问题的文本级审查；中英文稿件；单案例或批量。
+- 不适合：纯扫描件无文本层（需先 OCR）；需要外部数据库实时检索才能确认的“引用是否支持结论”；代写审稿结论或投稿决策。
+- 已知限制：统计审查基于报告文本，不重算原始数据；图表只核对编号与题注，内容需人工查看；无来源片段时语义支持度一律标待复核。
+
+## 复现命令
 
 ```bash
-python scripts/audit_cli.py run --input examples/case_demo.json --out out --mode all
+python scripts/run_case.py --case examples/case_demo.json --out out
+python scripts/batch_cli.py run --cases examples --out out_batch --mode all
+python scripts/batch_cli.py validate --out out_batch
 ```
 
-实测：正文 1,222 字，7 个章节，参考文献 3 条，正文引文 4 处；命中 21 条
-（高 5 / 中 10 / 低 6，待复核 6）；引用台账 4 行全部有判定；数值/因果主张 8 条；
-16 项自检全部通过。
+GitHub：见 `GITHUB_URL.txt` 第一行。
 
-高严重度样例：
-
-1. `MET-N-MISMATCH` 摘要 32 人 vs 方法 24 人；
-2. `LOG-DIR-CONFLICT` 摘要“焦虑得分提高 37%” vs 讨论“焦虑得分下降 12%”；
-3. `CIT-DANGLING` 正文 [4] 在文献表不存在；
-4. `MET-TTEST-GROUPS` 三组比较用两样本 t 检验；
-5. `MET-P-CONFLICT` 同句 p>0.05 却称“显著提升”。
-
-## 三赛道复用
-
-- 引用与事实核验：`--mode citation`，输出只留引用类与通用规则；
-- 研究方法与统计审查：`--mode method`；
-- 论文逻辑与论证审查：`--mode logic`。
-
-同一份输入在三个模式下产出三份独立报告，互不污染；共享规则（重复段落）保留。
-
-## 已知限制
-
-- 语义级“引文是否支持结论”依赖来源片段，未提供时只做编号级核对并标待复核；
-- 统计审查基于报告文本，不重算原始数据；
-- 图表内容需人工查看，引擎只核对编号与题注是否存在；
-- 英文稿件支持，但缩写与作者-年份引文的边界情况弱于数字编号制。
