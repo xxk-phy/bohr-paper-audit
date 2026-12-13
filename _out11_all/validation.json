@@ -1,0 +1,77 @@
+{
+  "passed": true,
+  "n_checks": 14,
+  "failed": [],
+  "checks": [
+    {
+      "name": "编号唯一且连续",
+      "passed": true,
+      "detail": "21 条"
+    },
+    {
+      "name": "引文可在原文逐字命中",
+      "passed": true,
+      "detail": "全部命中"
+    },
+    {
+      "name": "类别合法",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "严重度合法",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "置信度合法",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "每条有可执行修改建议",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "每条有判断依据",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "定位符格式合规",
+      "passed": true,
+      "detail": "如 S3/P2/Q1#1234-1300"
+    },
+    {
+      "name": "CSV 与结果条数一致",
+      "passed": true,
+      "detail": "21 vs 21"
+    },
+    {
+      "name": "报告含全部条目",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "统计与条目自洽",
+      "passed": true,
+      "detail": "重算一致"
+    },
+    {
+      "name": "模式与条目匹配",
+      "passed": true,
+      "detail": "mode=all"
+    },
+    {
+      "name": "引用台账覆盖全部正文引文",
+      "passed": true,
+      "detail": "4 行 vs 正文 4 处"
+    },
+    {
+      "name": "数值主张台账状态合法",
+      "passed": true,
+      "detail": "8 条"
+    }
+  ]
+}
