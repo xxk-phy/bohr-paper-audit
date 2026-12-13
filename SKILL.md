@@ -1,6 +1,6 @@
 ---
 name: bohr-paper-audit
-description: 论文质量审查引擎（五面审查：研究设计、变量定义、统计方法、样本量、结果报告；覆盖引用事实、方法统计、论证链、学术规范）。读取稿件或案例包，输出逐条问题清单：稳定定位符、原文逐字引文、缺陷类型、严重度、判断依据和可执行修改建议；内置 44 条确定性规则与 12 项自检，可复核、可重跑，支持 PDF/DOCX/MD/TXT。
+description: 论文质量审查引擎（五面审查：研究设计、变量定义、统计方法、样本量、结果报告；覆盖引用事实、方法统计、论证链、学术规范）。读取稿件或案例包，输出逐条问题清单：稳定定位符、原文逐字引文、缺陷类型、严重度、判断依据和可执行修改建议；内置 48 条确定性规则与 12/16 项自检，可复核、可重跑，支持 PDF/DOCX/MD/TXT。
 ---
 
 # 论文质量审查（bohr-paper-audit）
@@ -21,8 +21,8 @@ description: 论文质量审查引擎（五面审查：研究设计、变量定�
 
    若 Skill 不在该路径，用 `SKILL.md` 所在目录替换；脚本内部按自身路径找依赖，不依赖当前工作目录。
 
-   该命令会自动：识别正文（字符串字段 / 附件 / PDF / DOCX）→ 抽文本 → 跑 44 条规则 → 写 `/app/output/result.json`（含 `case_id` 与 `output_contract` 字段）→ 复制报告、问题清单、自检结果 → 写 `run_log.jsonl` 与 `input_manifest.json`。
-3. **人工复核补漏（提高召回，必做）**：读 `/app/output/audit_report.md` 与原文，按下面“五面检查清单”逐面核对。只补规则没抓到、但你能给出**原文逐字引文**的问题；把补充条目写成 `/app/output/agent_findings.json`，再执行：
+   该命令会自动：识别正文（字符串字段 / 附件 / PDF / DOCX）→ 抽文本 → 跑 48 条规则 → 写 `/app/output/result.json`（含 `case_id` 与 `output_contract` 字段）→ 复制报告、问题清单、自检结果 → 写 `run_log.jsonl` 与 `input_manifest.json`。`--mode citation` 会自动带 `--full`，额外产出逐条引用台账与四档支持判定；方法与逻辑题默认只交 4 件核心文件。
+3. **人工复核补漏（提高召回，必做）**：读 `/app/output/audit_report.md` 与原文，按下面“五面检查清单”逐面核对。只补规则没抓到、但你能给出**原文逐字引文**的问题；把补充条目写成 `/app/output/agent_findings.json`（字段样例见 `reference/agent_findings.example.json`），再执行：
 
    ```bash
    python scripts/add_findings.py --text /app/output/_normalized_case.json \
@@ -30,10 +30,10 @@ description: 论文质量审查引擎（五面审查：研究设计、变量定�
    python scripts/run_case.py --case /input/case.json --out /app/output --reuse-audit
    ```
 
-   `add_findings.py` 会自动算定位符、校验引文逐字命中、去重、重编号、重渲染报告、重跑 12 项自检；引文对不上原文的条目会被拒绝并列原因，**不允许编造引文**。补漏控制在 15 条以内，优先高影响问题。若规则命中经核对是误报（例如把观察性研究写成“未随机”的硬伤、把合理的样本量差异判成矛盾），在同一份 `agent_findings.json` 里加 `"drop": [{"id": "A003", "reason": "…"}]`，脚本会在重编号前剔除并记录原因；剔除必须有依据，不能为追求条数乱删。
+   `add_findings.py` 会自动算定位符、校验引文逐字命中、去重、重编号、重渲染报告、重跑 12/16 项自检；引文对不上原文的条目会被拒绝并列原因，**不允许编造引文**。补漏控制在 15 条以内，宁缺毋滥：只加 high/medium 且你能指出具体后果的问题，拿不准就标“待复核”。若规则命中经核对是误报（例如把观察性研究写成“未随机”的硬伤、把合理的样本量差异判成矛盾），在同一份 `agent_findings.json` 里加 `"drop": [{"id": "A003", "reason": "…"}]`，脚本会在重编号前剔除并记录原因；剔除必须有依据，不能为追求条数乱删。
 4. **收尾检查**：确认 `/app/output/result.json` 存在且 `case_id` 正确、`status` 为 `ok` 或 `partial`、`findings` 非空；确认 `validation.json` 的 `passed` 为 true。若某步失败，保留已产出的部分结果并在 `result.json` 的 `uncertainty` 里写清原因，不要伪造通过。
 
-时间预算 900 秒、64 次模型请求：规则引擎通常 1–3 秒；把时间留给人工复核，不要反复重跑全量。
+时间预算 900 秒、64 次模型请求：规则引擎通常 1–3 秒；把时间留给人工复核，不要反复重跑全量。平台若提供同案例的 baseline 结果，可用 `python scripts/compare_cli.py --base baseline.json --skill result.json --out compare` 生成覆盖差异表，作为“使用增益”的可复核记录；没有 baseline 就不要编造对照分数。
 
 ## 二、本地快速开始
 
@@ -59,7 +59,7 @@ python scripts/audit_cli.py validate --out out
 
 - 支持：`.json`（`paper_text` / `text` / `content` / `manuscript`）、`.md`、`.txt`、`.docx`、`.pdf`（PyMuPDF / pdfminer / pypdf 任一可用即可）、目录（自动找正文与 `refs.json`）。
 - 不适用：纯图片扫描件（无文本层）、需要外部数据库实时检索才能确认的“引用是否支持结论”、代写审稿结论或投稿决策。
-- PDF 抽不出文字时：`run_case.py` 会返回 `partial` 并在 `uncertainty.warnings` 写明“需 OCR”，不要凭空补正文。
+- PDF 抽不出文字时：`run_case.py` 会返回 `failed`（完全无文本）或 `partial`（仅有少量文本），并在 `uncertainty.warnings` 写明“需 OCR”，不要凭空补正文。
 - 正文不足 200 字或没有章节结构：仍按单节审查，但报告会提示“结构不足，结论以人工为准”。
 - 语言混杂、公式/表格错位：定位符仍按字符区间给出；表格内容以抽取文本为准，报告中标注待复核。
 
@@ -72,7 +72,7 @@ python scripts/audit_cli.py validate --out out
 | `audit_findings.csv` | 逐条：id / category / severity / confidence / mode / check / locator / section / quote / evidence / impact / fix |
 | `audit_report.md` | 人读版：总览 + 逐条（定位、引文、依据、影响、改法）+ 覆盖说明 + 边界 |
 | `result.json` | 机器可读：case_id / status / summary / findings / evidence / uncertainty / stats / coverage / contract；平台案例额外带 output_contract 字段 |
-| `validation.json` | 12 项自检结果 |
+| `validation.json` | 12 项（lean）/16 项（full）自检结果 |
 
 `result.json` 的状态口径：`ok`（自检全过）、`partial`（已产出但存在未检查项/抽取失败）、`failed`（无可用产出）。`uncertainty` 必须列出待复核条数、警告与未检查项。
 
@@ -86,7 +86,7 @@ python scripts/audit_cli.py validate --out out
 
 补充条目统一用六类判定：`事实错误`（稿件内部或与常识直接冲突）、`证据不足`（未报告/无法确认，不判成做错）、`规范问题`（报告规范/格式）、`建议`（可改进但非缺陷）。严重度：`high` 改变结论或数据可信度；`medium` 需修回但不推翻结论；`low` 规范/表达。
 
-## 六、规则清单（44 条，mode → check）
+## 六、规则清单（48 条，mode → check）
 
 引用 `citation`：
 - `CIT-DANGLING` 正文引用了文献表里不存在的编号（high）
@@ -120,6 +120,10 @@ python scripts/audit_cli.py validate --out out
 - `MET-PM-UNDEFINED` 用了“±”但未说明 SD 还是 SEM（low）
 - `MET-BLIND` 随机对照但未提盲法（medium）
 - `MET-DROPOUT` 干预/随访研究未报失访与脱落（medium）
+- `MET-POWER-MISSING` 报告样本量但无估算依据/功效分析（medium）
+- `MET-PAIRED-MISMATCH` 前后测却用独立样本 t 检验（high）
+- `MET-MULTI-NOCORR` 两两比较/事后检验未说明多重比较校正（medium）
+- `MET-MISSING-HANDLING` 报告失访/缺失但未说明 ITT/PP/插补处理（medium）
 
 规范 `shared`（三种模式都执行）：
 - `COMP-COI` 未声明利益冲突（low）
@@ -162,8 +166,15 @@ python scripts/audit_cli.py validate --out out
 
 ## 十、版本与依赖
 
-- 版本：1.7.0；规则 44 条；默认输出 4 件，`--full` 追加 3 件台账。
+- 版本：1.7.2；规则 48 条；默认输出 4 件，`--full` 追加 3 件台账；引用题自动启用引用台账与四档支持判定。
 - 依赖：Python ≥3.9；可选 `python-docx`、`pymupdf`（或 `pdfminer.six` / `pypdf`）。
 - 只用标准库即可完成 MD/TXT/JSON 审查；无网络依赖。
+
+
+
+
+
+
+
 
 
