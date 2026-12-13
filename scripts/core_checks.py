@@ -68,6 +68,35 @@ def check_citations(doc, refs, cites, text):
                          "参考文献表与正文不对应",
                          "在正文合适位置引用，或从文献表中删除"))
 
+    # 编号引文首次出现顺序（应随正文递增，方便读者按序查找）
+    first_order, seen_nums = [], set()
+    for c in num_cites:
+        for n in c["nums"]:
+            if n not in seen_nums:
+                seen_nums.add(n)
+                first_order.append((n, c))
+    order_pairs = [(a, b) for a, b in zip(first_order, first_order[1:]) if b[0] < a[0]]
+    if order_pairs:
+        a, b = order_pairs[0]
+        out.append(F("CIT-NUM-ORDER", "citation", "规范问题", "low", "确定",
+                     b[1]["locator"], b[1]["section"], b[1]["quote"],
+                     "编号引文首次出现顺序不是递增：先出现 [%d]，后出现 [%d]" % (a[0], b[0]),
+                     "读者按编号顺序找不到对应文献，属编校问题",
+                     "按正文首次出现顺序重新编号（或改用作者-年份制）"))
+
+    # 作者-年份引文：文献表里必须有同姓氏同年份的条目
+    author_cites = [c for c in cites if c["kind"] == "author"]
+    for c in author_cites:
+        fam = re.split(r"\s+", c["author"].strip())[0].lower()
+        hit = any(fam in (r.get("raw") or "").lower() and c["year"] in (r.get("raw") or "")
+                  for r in refs)
+        if refs and not hit:
+            out.append(F("CIT-AUTHOR-DANGLING", "citation", "事实错误", "high", "确定",
+                         c["locator"], c["section"], c["quote"],
+                         "作者-年份引文（%s, %s）在参考文献表中找不到同姓氏同年份条目" % (c["author"], c["year"]),
+                         "来源无法定位，读者无法核对结论",
+                         "补该文献条目；若年份或作者拼写有误，改正并与文献表一致"))
+
     seen = {}
     for r in refs:
         key = r.get("doi") or re.sub(r"\W+", "", (r.get("title") or "").lower())[:60]
