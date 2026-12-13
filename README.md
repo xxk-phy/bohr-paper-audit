@@ -29,14 +29,14 @@ python scripts/batch_cli.py validate --out out_batch
 
 ## 随包示例结果
 
-`examples/case_demo.json` 实测命中 25 条：高 5 / 中 10 / 低 10；待复核 6 条；12 项自检全过。
+`examples/case_demo.json` 实测命中 26 条：高 5 / 中 11 / 低 10；待复核 7 条；12 项自检全过。
 其中最硬的三条：
 
 - 摘要 n=32，方法 n=24（`MET-N-MISMATCH`，high）
 - 摘要“焦虑得分提高 37%”，讨论“焦虑得分下降 12%”（`LOG-DIR-CONFLICT`，high）
 - 正文引用 [3]，文献表只有 [1][2]（`CIT-DANGLING`，high）
 
-三案例批量合计 49 条（25 / 12 / 12），三案自检全过。
+三案例批量合计 52 条（26 / 13 / 13），三案自检全过。
 
 ## 设计原则
 
@@ -44,11 +44,12 @@ python scripts/batch_cli.py validate --out out_batch
 2. 未报告 ≠ 做错：前者 `证据不足`，后者才 `事实错误`。
 3. 拿不准标待复核，不硬判。
 4. 每条 fix 必须可执行。
-5. 自检不过就退出码非 0，不允许“看起来对”。
+5. 自检不过就标 `partial` 并列出失败项，不伪造通过。
 
 ## 边界
 
 不润色、不写综述、不做数据分析；PDF 支持文本层抽取，扫描件需先 OCR；引用语义支持度需要来源全文，否则只做编号级核对。
 
 MIT License。
+
 
