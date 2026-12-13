@@ -73,6 +73,7 @@ def stats_of(findings):
 
 
 def render_report(meta, findings, stats, coverage, ledger=None, claims=None, matrix=None):
+    extras = bool(matrix)
     lines = []
     lines.append("# 论文质量审查报告（%s）" % MODE_LABEL.get(meta["mode"], meta["mode"]))
     lines.append("")
@@ -83,7 +84,8 @@ def render_report(meta, findings, stats, coverage, ledger=None, claims=None, mat
         stats["total"], stats["by_severity"]["high"], stats["by_severity"]["medium"],
         stats["by_severity"]["low"], stats["by_confidence"]["待复核"]))
     lines.append("")
-    lines.append("## 一、总览")
+    n = 1
+    lines.append("## %s、总览" % "一二三四五六七"[n - 1])
     lines.append("")
     lines.append("| 类别 | 高 | 中 | 低 | 合计 |")
     lines.append("| --- | --- | --- | --- | --- |")
@@ -94,10 +96,10 @@ def render_report(meta, findings, stats, coverage, ledger=None, claims=None, mat
             sum(1 for x in sub if x["severity"] == "medium"),
             sum(1 for x in sub if x["severity"] == "low"), len(sub)))
     lines.append("")
-    lines.append("## 二、检查项矩阵（逐条交代是否检查过）")
-    lines.append("")
-    matrix = matrix or []
-    if matrix:
+    if extras:
+        n += 1
+        lines.append("## %s、检查项矩阵（逐条交代是否检查过）" % "一二三四五六七"[n - 1])
+        lines.append("")
         lines.append("| 规则 | 类别 | 严重度 | 状态 | 命中 |")
         lines.append("| --- | --- | --- | --- | --- |")
         for r in matrix:
@@ -108,10 +110,9 @@ def render_report(meta, findings, stats, coverage, ledger=None, claims=None, mat
         lines.append("")
         lines.append("共 %d 条规则：命中 %d、已检查未发现 %d、不适用 %d。" % (
             len(matrix), n_hit, len(matrix) - n_hit - n_na, n_na))
-    else:
-        lines.append("未生成矩阵。")
-    lines.append("")
-    lines.append("## 三、逐条问题")
+        lines.append("")
+    n += 1
+    lines.append("## %s、逐条问题" % "一二三四五六七"[n - 1])
     lines.append("")
     if not findings:
         lines.append("未发现可定位的问题（不等于没有问题：请核对输入是否完整）。")
@@ -124,12 +125,10 @@ def render_report(meta, findings, stats, coverage, ledger=None, claims=None, mat
         lines.append("- 影响：%s" % x["impact"])
         lines.append("- 修改：%s" % x["fix"])
         lines.append("")
-    lines.append("## 四、引用逐条台账")
-    lines.append("")
-    ledger = ledger or []
-    if not ledger:
-        lines.append("正文未检出可解析的引用（可能使用非编号、非作者-年份格式，需人工确认）。")
-    else:
+    if extras and ledger:
+        n += 1
+        lines.append("## %s、引用逐条台账" % "一二三四五六七"[n - 1])
+        lines.append("")
         lines.append("| 引文 | 定位 | 引用 | 文献 | 来源片段 | 判定 |")
         lines.append("| --- | --- | --- | --- | --- | --- |")
         for r in ledger:
@@ -138,24 +137,24 @@ def render_report(meta, findings, stats, coverage, ledger=None, claims=None, mat
                 r["source_status"], r["support"]))
         lines.append("")
         lines.append("判定口径：supported=来源片段与引文有 ≥16 字连续重合；insufficient=重合不足或来源片段与引文无关；contradicted=引用编号悬空；manual=未提供来源全文，标待复核。")
-    lines.append("")
-    lines.append("## 五、数值与因果主张台账")
-    lines.append("")
-    claims = claims or []
-    if not claims:
-        lines.append("未检出带数值或因果表述的主张。")
-    else:
+        lines.append("")
+    if extras and claims:
+        n += 1
+        lines.append("## %s、数值与因果主张台账" % "一二三四五六七"[n - 1])
+        lines.append("")
         lines.append("| 主张 | 定位 | 类型 | 状态 | 核对说明 |")
         lines.append("| --- | --- | --- | --- | --- |")
         for c in claims:
             lines.append("| %s | `%s` | %s | %s | %s |" % (c["claim_id"], c["locator"], c["claim_type"], c["status"], c["check"]))
-    lines.append("")
-    lines.append("## 六、覆盖说明")
+        lines.append("")
+    n += 1
+    lines.append("## %s、覆盖说明" % "一二三四五六七"[n - 1])
     lines.append("")
     for k, v in coverage.items():
         lines.append("- %s：%s" % (k, v))
     lines.append("")
-    lines.append("## 七、边界")
+    n += 1
+    lines.append("## %s、边界" % "一二三四五六七"[n - 1])
     lines.append("")
     lines.append("- 本报告只覆盖能定位到原文的确定性检查；语义级“引用是否真的支持结论”在没有来源全文时标待复核，不做硬判。")
     lines.append("- 统计审查基于报告文本本身，不重算原始数据；作者未报告的事项标为“证据不足”，不等同于做错。")
@@ -182,9 +181,13 @@ def do_run(args):
     refs = case["refs"] or parse_references(text)
     cites = parse_citations(doc)
     findings = run_checks(doc, refs, cites, text, mode=args.mode, sources=case.get("sources"))
-    ledger = build_ledger(cites, refs, case.get("sources"))
-    claims = build_claims(doc, refs)
-    matrix = build_matrix(findings, doc, refs, cites, mode=args.mode)
+    lean = not bool(getattr(args, "full", False))
+    if lean:
+        ledger, claims, matrix = [], [], []
+    else:
+        ledger = build_ledger(cites, refs, case.get("sources"))
+        claims = build_claims(doc, refs)
+        matrix = build_matrix(findings, doc, refs, cites, mode=args.mode)
 
     meta = {
         "input": os.path.abspath(args.input),
@@ -204,16 +207,18 @@ def do_run(args):
         "with_source": sum(1 for r in ledger if r["source_status"] != "absent"),
         "support": {k: sum(1 for r in ledger if r["support"] == k) for k in ("supported", "contradicted", "insufficient", "manual")},
     }
-    coverage["引用台账"] = "共 %d 处引文全部入账（可对应文献 %d，有来源片段 %d，可判支持 %d）" % (
-        ledger_stats["total"], ledger_stats["ref_found"], ledger_stats["with_source"], ledger_stats["support"]["supported"])
-    coverage["数值主张台账"] = "共 %d 条（已核对 %d，待复核 %d）" % (
-        len(claims), sum(1 for c in claims if c["status"] == "已核对"), sum(1 for c in claims if c["status"] == "待复核"))
+    if not lean:
+        coverage["引用台账"] = "共 %d 处引文全部入账（可对应文献 %d，有来源片段 %d，可判支持 %d）" % (
+            ledger_stats["total"], ledger_stats["ref_found"], ledger_stats["with_source"], ledger_stats["support"]["supported"])
+        coverage["数值主张台账"] = "共 %d 条（已核对 %d，待复核 %d）" % (
+            len(claims), sum(1 for c in claims if c["status"] == "已核对"), sum(1 for c in claims if c["status"] == "待复核"))
 
     os.makedirs(args.out, exist_ok=True)
     write_csv(os.path.join(args.out, "audit_findings.csv"), findings)
-    write_rows(os.path.join(args.out, "citation_ledger.csv"), LEDGER_COLS, ledger)
-    write_rows(os.path.join(args.out, "claim_map.csv"), CLAIM_COLS, claims)
-    write_rows(os.path.join(args.out, "checklist_matrix.csv"), MATRIX_COLS, matrix)
+    if not lean:
+        write_rows(os.path.join(args.out, "citation_ledger.csv"), LEDGER_COLS, ledger)
+        write_rows(os.path.join(args.out, "claim_map.csv"), CLAIM_COLS, claims)
+        write_rows(os.path.join(args.out, "checklist_matrix.csv"), MATRIX_COLS, matrix)
     with open(os.path.join(args.out, "audit_report.md"), "w", encoding="utf-8") as f:
         f.write(render_report(meta, findings, stats, coverage, ledger, claims, matrix))
 
@@ -222,28 +227,30 @@ def do_run(args):
         "meta": meta,
         "stats": stats,
         "findings": findings,
-        "checklist_matrix": matrix,
-        "citation_ledger": ledger,
-        "ledger_stats": ledger_stats,
-        "claim_map": claims,
         "coverage": coverage,
         "contract": {
             "inputs": ["paper_text/.md/.txt/.docx，可选 references、source_snippets"],
-            "outputs": ["audit_findings.csv", "checklist_matrix.csv", "citation_ledger.csv", "claim_map.csv",
-                        "audit_report.md", "result.json", "validation.json"],
+            "outputs": (["audit_findings.csv", "audit_report.md", "result.json", "validation.json"] if lean else
+                        ["audit_findings.csv", "checklist_matrix.csv", "citation_ledger.csv", "claim_map.csv",
+                         "audit_report.md", "result.json", "validation.json"]),
             "locator_format": "S{节}/P{段}/Q{句}#{起}-{止}（字符区间，0 基）",
             "severity_scale": {"high": "改变结论或数据可信度", "medium": "需修回但不推翻结论", "low": "规范/表达"},
             "categories": list(CATS),
         },
     }
+    if not lean:
+        result["checklist_matrix"] = matrix
+        result["citation_ledger"] = ledger
+        result["ledger_stats"] = ledger_stats
+        result["claim_map"] = claims
     dump(os.path.join(args.out, "result.json"), result)
-    rep = validate(args.out, doc=doc, text=text)
+    rep = validate(args.out, doc=doc, text=text, lean=lean)
     print(json.dumps({"out": args.out, "n_findings": len(findings), "stats": stats,
                       "validation_passed": rep["passed"], "failed": rep["failed"]}, ensure_ascii=False, indent=2))
     return 0 if rep["passed"] else 1
 
 
-def validate(out_dir, doc=None, text=None):
+def validate(out_dir, doc=None, text=None, lean=False):
     result = json.load(open(os.path.join(out_dir, "result.json"), encoding="utf-8"))
     findings = result["findings"]
     if text is None:
@@ -274,19 +281,20 @@ def validate(out_dir, doc=None, text=None):
     add("模式与条目匹配", all(x["mode"] in ("citation", "method", "logic", "shared") for x in findings)
         and (result["meta"]["mode"] == "all" or all(x["mode"] in (result["meta"]["mode"], "shared") for x in findings)),
         "mode=%s" % result["meta"]["mode"])
-    ledge = list(csv.DictReader(open(os.path.join(out_dir, "citation_ledger.csv"), encoding="utf-8-sig")))
-    add("引用台账覆盖全部正文引文", len(ledge) == result["meta"]["n_cites"],
-        "%d 行 vs 正文 %d 处" % (len(ledge), result["meta"]["n_cites"]))
-    claims = list(csv.DictReader(open(os.path.join(out_dir, "claim_map.csv"), encoding="utf-8-sig")))
-    add("数值主张台账状态合法", all(c["status"] in ("已核对", "待复核") for c in claims)
-        and all(re.match(r"M\d{3}$", c["claim_id"]) for c in claims), "%d 条" % len(claims))
-    matrix = list(csv.DictReader(open(os.path.join(out_dir, "checklist_matrix.csv"), encoding="utf-8-sig")))
-    expected = build_matrix([], doc, [], [], mode=result["meta"]["mode"]) if doc else []
-    n_expect = len(expected)
-    add("检查项矩阵覆盖全部规则", len(matrix) == n_expect and n_expect > 0,
-        "%d 行 vs 应有 %d 条" % (len(matrix), n_expect))
-    add("矩阵状态合法", all(r["status"] in ("命中", "未发现", "不适用") for r in matrix),
-        "命中 %d" % sum(1 for r in matrix if r["status"] == "命中"))
+    if not lean:
+        ledge = list(csv.DictReader(open(os.path.join(out_dir, "citation_ledger.csv"), encoding="utf-8-sig")))
+        add("引用台账覆盖全部正文引文", len(ledge) == result["meta"]["n_cites"],
+            "%d 行 vs 正文 %d 处" % (len(ledge), result["meta"]["n_cites"]))
+        claims = list(csv.DictReader(open(os.path.join(out_dir, "claim_map.csv"), encoding="utf-8-sig")))
+        add("数值主张台账状态合法", all(c["status"] in ("已核对", "待复核") for c in claims)
+            and all(re.match(r"M\d{3}$", c["claim_id"]) for c in claims), "%d 条" % len(claims))
+        matrix = list(csv.DictReader(open(os.path.join(out_dir, "checklist_matrix.csv"), encoding="utf-8-sig")))
+        expected = build_matrix([], doc, [], [], mode=result["meta"]["mode"]) if doc else []
+        n_expect = len(expected)
+        add("检查项矩阵覆盖全部规则", len(matrix) == n_expect and n_expect > 0,
+            "%d 行 vs 应有 %d 条" % (len(matrix), n_expect))
+        add("矩阵状态合法", all(r["status"] in ("命中", "未发现", "不适用") for r in matrix),
+            "命中 %d" % sum(1 for r in matrix if r["status"] == "命中"))
 
     rep = {"passed": all(c["passed"] for c in checks), "n_checks": len(checks),
            "failed": [c["name"] for c in checks if not c["passed"]], "checks": checks}
@@ -301,15 +309,18 @@ def main():
     r.add_argument("--input", required=True)
     r.add_argument("--out", required=True)
     r.add_argument("--mode", default="all", choices=MODES)
+    r.add_argument("--full", action="store_true", help="额外输出引用台账/主张台账/规则矩阵（内部复核用，默认关闭）")
     v = sub.add_parser("validate")
     v.add_argument("--out", required=True)
+    v.add_argument("--full", action="store_true")
     args = ap.parse_args()
     if args.cmd == "run":
         return do_run(args)
-    rep = validate(args.out)
+    rep = validate(args.out, lean=not args.full)
     print(json.dumps(rep, ensure_ascii=False, indent=2))
     return 0 if rep["passed"] else 1
 
 
 if __name__ == "__main__":
     sys.exit(main())
+
