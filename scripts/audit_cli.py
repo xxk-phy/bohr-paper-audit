@@ -28,8 +28,8 @@ MODES = ("all", "citation", "method", "logic")
 MODE_LABEL = {"citation": "引用与事实核验", "method": "研究方法与统计审查", "logic": "论文逻辑与论证审查", "all": "综合审查"}
 
 CSV_COLS = ["id", "category", "severity", "confidence", "mode", "check", "locator", "section", "quote", "evidence", "impact", "fix"]
-LEDGER_COLS = ["cite_id", "locator", "section", "kind", "key", "ref_num", "ref_found", "ref_title", "ref_year",
-               "source_status", "support", "in_text", "quote", "note"]
+LEDGER_COLS = ["cite_id", "locator", "section", "kind", "key", "ref_num", "ref_found", "ref_title", "ref_year", "ref_doi", "ref_url",
+               "source_status", "support", "support_cn", "in_text", "quote", "note"]
 CLAIM_COLS = ["claim_id", "locator", "section", "claim_type", "status", "check", "quote"]
 MATRIX_COLS = ["mode", "check", "category", "severity", "status", "hits", "first_locator", "note"]
 
@@ -73,7 +73,7 @@ def stats_of(findings):
 
 
 def render_report(meta, findings, stats, coverage, ledger=None, claims=None, matrix=None):
-    extras = bool(matrix)
+    extras = bool(matrix or ledger or claims)
     lines = []
     lines.append("# 论文质量审查报告（%s）" % MODE_LABEL.get(meta["mode"], meta["mode"]))
     lines.append("")
@@ -129,12 +129,12 @@ def render_report(meta, findings, stats, coverage, ledger=None, claims=None, mat
         n += 1
         lines.append("## %s、引用逐条台账" % "一二三四五六七"[n - 1])
         lines.append("")
-        lines.append("| 引文 | 定位 | 引用 | 文献 | 来源片段 | 判定 |")
-        lines.append("| --- | --- | --- | --- | --- | --- |")
+        lines.append("| 引文 | 定位 | 引用 | 文献 | DOI/链接 | 来源片段 | 判定 |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
         for r in ledger:
-            lines.append("| %s | `%s` | %s | %s | %s | %s |" % (
+            lines.append("| %s | `%s` | %s | %s | %s | %s | %s |" % (
                 r["cite_id"], r["locator"], r["in_text"], r["ref_title"][:40] or "—",
-                r["source_status"], r["support"]))
+                r.get("ref_url") or r.get("ref_doi") or "—", r["source_status"], r.get("support_cn") or r["support"]))
         lines.append("")
         lines.append("判定口径：supported=来源片段与引文有 ≥16 字连续重合；insufficient=重合不足或来源片段与引文无关；contradicted=引用编号悬空；manual=未提供来源全文，标待复核。")
         lines.append("")
@@ -323,4 +323,7 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+
 
